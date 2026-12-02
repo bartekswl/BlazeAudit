@@ -9,8 +9,6 @@ extraResources:
     to: titlebar-icon.png
   - from: resources/app-icon.ico
     to: app-icon.ico
-  - from: resources/ocr
-    to: ocr
   - from: resources/demo
     to: demo
 

@@ -68,8 +68,6 @@ export const IpcChannels = {
   inspectionsInspectPdfImport: 'inspections:inspect-pdf-import',
   inspectionsConfirmPdfImport: 'inspections:confirm-pdf-import',
   inspectionsResolveContext: 'inspections:resolve-context',
-  inspectionsReadContent: 'inspections:read-content',
-  inspectionsReadHandwriting: 'inspections:read-handwriting',
   profileGetBusiness: 'profile:get-business',
   profileUpdateBusiness: 'profile:update-business',
   profileGetLogo: 'profile:get-logo',

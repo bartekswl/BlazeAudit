@@ -13,7 +13,6 @@ import { registerCalendarTasksIpc } from './ipc/calendarTasks';
 import { registerAuthIpc } from './ipc/auth';
 import { provisionDemoIfNeeded } from './demo/provisionDemo';
 import { installLatestUpdateOnLaunch, registerUpdateIpc } from './update/updater';
-import { registerReadContentIpc } from './ipc/readContent';
 import { closeDatabase } from './db/connection';
 import { disposePrintWindow, warmPrintWindow } from './pdf/printHtmlWindow';
 import { IpcChannels } from '../shared/ipc';
@@ -129,7 +128,6 @@ void app.whenReady().then(async () => {
   registerCalendarTasksIpc();
   registerUpdateIpc();
   installLatestUpdateOnLaunch();
-  registerReadContentIpc();
   createMainWindow();
 
   // Pre-warm Chromium print host after UI is up so first PDF export skips cold start.

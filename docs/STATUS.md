@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | **Status** | Living snapshot — update as the project evolves |
-| **Last updated** | 2026-08-24 (on-demand DB backup export/import) |
+| **Last updated** | 2026-12-02 (Read Content scanner removed) |
 | **HEAD** | `main` (`github.com/bartekswl/BlazeAudit`) |
 | **Schema** | SQLite `user_version` **13** (`LATEST_SCHEMA_VERSION`) |
 | **Current focus** | ULC S536 form polish + Phase 7 on-demand backups |

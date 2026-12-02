@@ -8,7 +8,6 @@ import {
   BetweenVerticalStart,
   MousePointer2,
   Rows3,
-  ScanText,
   Scissors,
   TriangleAlert,
   Undo2,
@@ -35,8 +34,6 @@ import {
   syncFormDocumentInspectionDate,
   syncFormDocumentProjectNumber,
   extractFormDocumentProjectNumber,
-  applyScannedPages,
-  planHandwriting,
   migrateFormInspectionPowerSupplyLayout,
   migrateFormInspectionIdrRowGaps,
   migrateFormInspectionEmergencyLightingLegendPage,
@@ -141,8 +138,6 @@ function FormInspectionEditorInner({
   const [exportingPdf, setExportingPdf] = useState(false);
   const [pdfMessage, setPdfMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [readNotice, setReadNotice] = useState<string | null>(null);
-  const [readingContent, setReadingContent] = useState(false);
   const [isDirty, setIsDirty] = useState(() => {
     const migrated = migrateFormInspectionEmergencyLightingLegendPage(
       migrateFormInspectionIdrRowGaps(migrateFormInspectionPowerSupplyLayout(formDocInitial)),
@@ -373,49 +368,6 @@ function FormInspectionEditorInner({
     },
     [inspection.id, isDirty, onSaved, save],
   );
-
-  const readContent = useCallback(async () => {
-    setError(null);
-    setReadNotice(null);
-    setReadingContent(true);
-    try {
-      const scanned = await window.blazeaudit.inspections.readContent();
-      if (!scanned) return;
-      const jobs = planHandwriting(formDocRef.current, scanned.pages).flatMap((job) => {
-        const filePath = scanned.sources[job.scanIndex] ?? '';
-        if (!/\.(png|jpe?g|bmp|tiff?)$/i.test(filePath)) return [];
-        return [{
-          scanIndex: job.scanIndex,
-          filePath,
-          flatten: job.flatten,
-          ocrPage: scanned.pages[job.scanIndex],
-          anchors: job.anchors,
-          boxes: job.boxes,
-          marks: job.marks,
-          checks: job.checks,
-        }];
-      });
-      const reads = jobs.length > 0 ? await window.blazeaudit.inspections.readHandwriting(jobs) : [];
-      const result = applyScannedPages(formDocRef.current, scanned.pages, reads);
-      recordUndo('read-content');
-      setFormDoc(result.document);
-      const focusSectionId = result.focusSectionId;
-      if (focusSectionId) {
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(() => scrollToFormSection(focusSectionId));
-        });
-      }
-      const readProject = extractFormDocumentProjectNumber(result.document);
-      if (!projectNumber.trim() && readProject) setProjectNumber(readProject);
-      setIsDirty(true);
-      setSaveState((state) => (state === 'saved' ? 'idle' : state));
-      setReadNotice(result.summary);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not read that document.');
-    } finally {
-      setReadingContent(false);
-    }
-  }, [projectNumber, recordUndo]);
 
   const markDirty = useCallback(() => {
     setIsDirty(true);
@@ -807,7 +759,6 @@ function FormInspectionEditorInner({
         </ConfirmDialog>
       ) : null}
       {error && <div className="ba-alert ba-alert--error shrink-0">{error}</div>}
-      {readNotice && <div className="ba-alert ba-alert--success shrink-0">{readNotice}</div>}
       {pdfMessage && <div className="ba-alert ba-alert--success shrink-0">{pdfMessage}</div>}
 
       {metaPinned ? (
@@ -947,16 +898,6 @@ function FormInspectionEditorInner({
           >
             <Users className="size-3" />
             Change Client
-          </button>
-          <button
-            type="button"
-            disabled={readingContent || saveState === 'saving'}
-            onClick={() => void readContent()}
-            className={toolbarBtnCls}
-            title="Read handwriting from a photo or scan of this BlazeAudit form. Undo reverses it."
-          >
-            <ScanText className="size-3" />
-            {readingContent ? 'Reading…' : 'Read Content'}
           </button>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-1">
