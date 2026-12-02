@@ -87,7 +87,7 @@ function InspectorSelect({
         onChange(inspector);
       }}
     >
-      <option value="">Select inspector…</option>
+      <option value="">{tech.name.trim() || 'Select inspector…'}</option>
       {inspectors.map((inspector) => (
         <option key={inspector.id} value={inspector.id}>
           {inspector.name}

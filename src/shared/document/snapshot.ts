@@ -11,6 +11,12 @@ function initializeBlockValues(blocks: Block[]): void {
       case 'textField':
         block.value = '';
         break;
+      case 'choice':
+      case 'checkbox':
+      case 'radio':
+      case 'contactDetails':
+        block.value = null;
+        break;
       case 'lines': {
         const count = Math.max(1, (block.config.count as number) ?? 1);
         block.value = Array.from({ length: count }, () => '');

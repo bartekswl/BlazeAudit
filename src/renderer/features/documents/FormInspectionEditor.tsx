@@ -247,6 +247,10 @@ function FormInspectionEditorInner({
     setTitle(prev.title);
     setStatus(prev.status);
     setInspectedAt(prev.inspectedAt);
+    setContext((current) => current && {
+      ...current,
+      inspection: { ...current.inspection, inspectedAt: prev.inspectedAt || null },
+    });
     setProjectNumber(prev.projectNumber);
     setCadence(prev.cadence);
     setIsDirty(true);

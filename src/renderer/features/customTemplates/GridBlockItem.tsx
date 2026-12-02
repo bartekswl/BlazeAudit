@@ -15,8 +15,10 @@ import { docAnchorId } from '../../../shared/document/outline';
 import { cn } from '../../lib/cn';
 import { blockSpanRules, blockTypeLabel } from './blockCatalog';
 import { CanvasBlockView } from './CanvasBlockView';
+import { defaultReportHeaderColors, reportHeaderColor, supportsReportHeaderColors } from './reportHeaderStyle';
 import {
   GRID_CELL_PX,
+  gridBoxStyle,
   gridSpanToMm,
   idealRowSpanForBlock,
   type GridBox,
@@ -27,6 +29,60 @@ type ResizeHandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 type InteractionMode = 'move' | ResizeHandleDir;
 
 const RESIZE_HANDLES: ResizeHandleDir[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+
+function ReportHeaderColorControls({ block, onPatch }: {
+  block: Block;
+  onPatch: (update: (current: Block) => Block) => void;
+}) {
+  const defaults = defaultReportHeaderColors(block);
+  const background = reportHeaderColor(block.config.headerBackground);
+  const foreground = reportHeaderColor(block.config.headerForeground);
+  return (
+    <div className="ct-heading-colors">
+      <ReportColorInput label="Background" color={background ?? defaults.background}
+        onColor={(headerBackground) =>
+          onPatch((current) => ({ ...current, config: { ...current.config, headerBackground } }))} />
+      <ReportColorInput label="Text" color={foreground ?? defaults.foreground}
+        onColor={(headerForeground) =>
+          onPatch((current) => ({ ...current, config: { ...current.config, headerForeground } }))} />
+      {(background || foreground) && (
+        <button type="button" className="rounded px-1 py-0.5" onClick={() => onPatch((current) => {
+          const config = { ...current.config };
+          delete config.headerBackground;
+          delete config.headerForeground;
+          return { ...current, config };
+        })}>Reset colors</button>
+      )}
+    </div>
+  );
+}
+
+function ReportColorInput({ label, color, onColor }: {
+  label: string;
+  color: string;
+  onColor: (color: string) => void;
+}) {
+  const [text, setText] = useState(color);
+  useEffect(() => setText(color), [color]);
+  const setColor = (value: string) => {
+    const color = reportHeaderColor(value.trim());
+    if (color) onColor(color);
+  };
+  return (
+    <div className="ct-color-field" title={`${label} color`}>
+      <span>{label}</span>
+      <input type="color" aria-label={`${label} color picker`} value={color}
+        onInput={(event) => setColor(event.currentTarget.value)} />
+      <input type="text" className="ct-color-hex" aria-label={`${label} hex color`} value={text} maxLength={7}
+        onChange={(event) => {
+          const next = event.currentTarget.value;
+          setText(next);
+          if (next !== color) setColor(next);
+        }}
+        onBlur={() => setText(color)} />
+    </div>
+  );
+}
 
 function clampInt(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
@@ -56,7 +112,7 @@ export function GridBlockItem({
   overlapping: boolean;
   snapToGrid: boolean;
   onSelect: () => void;
-  onChangeBox: (nextBox: GridBox) => void;
+  onChangeBox: (nextBox: GridBox, widthPreset?: boolean) => void;
   onPatchBlock: (updater: (current: Block) => Block) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -64,6 +120,7 @@ export function GridBlockItem({
   const [liveBox, setLiveBox] = useState<GridBox | null>(null);
   const activeBox = liveBox ?? box;
   const isLocked = Boolean(box.locked);
+  const toolbarWidth = Math.min(650, geometry.gridWidthPx - 4);
 
   useEffect(() => {
     setLiveBox(null);
@@ -187,18 +244,13 @@ export function GridBlockItem({
     window.addEventListener('pointercancel', handleUp);
   };
 
-  const applyWidthFraction = (fraction: 1 | 0.5 | 0.333) => {
+  const applyWidthFraction = (fraction: number) => {
     if (isLocked) return;
     const rules = blockSpanRules(block.type, block);
-    const rawCols =
-      fraction === 1
-        ? geometry.gridCols
-        : fraction === 0.5
-          ? Math.floor(geometry.gridCols / 2)
-          : Math.floor(geometry.gridCols / 3);
+    const rawCols = Math.floor(geometry.gridCols * fraction);
     const colSpan = Math.max(rules.minColSpan, Math.min(geometry.gridCols, rawCols));
     const col = Math.min(box.col, geometry.gridCols - colSpan);
-    onChangeBox({ ...box, col, colSpan });
+    onChangeBox({ ...box, col, colSpan }, true);
   };
 
   const fitBlockHeight = () => {
@@ -221,12 +273,7 @@ export function GridBlockItem({
       {liveBox && (
         <div
           className="ct-grid-ghost"
-          style={{
-            left: liveBox.col * GRID_CELL_PX,
-            top: liveBox.row * GRID_CELL_PX,
-            width: liveBox.colSpan * GRID_CELL_PX,
-            height: liveBox.rowSpan * GRID_CELL_PX,
-          }}
+          style={gridBoxStyle(liveBox)}
         />
       )}
 
@@ -240,12 +287,7 @@ export function GridBlockItem({
             startPointerInteraction(e, 'move');
           }
         }}
-        style={{
-          left: activeBox.col * GRID_CELL_PX,
-          top: activeBox.row * GRID_CELL_PX,
-          width: activeBox.colSpan * GRID_CELL_PX,
-          height: activeBox.rowSpan * GRID_CELL_PX,
-        }}
+        style={gridBoxStyle(activeBox)}
         className={cn(
           'ct-grid-item scroll-mt-6',
           editable && 'ct-grid-item--editable',
@@ -288,8 +330,9 @@ export function GridBlockItem({
         {editable && selected && !liveBox && (
           <div
             onPointerDown={(e) => e.stopPropagation()}
+            style={{ maxWidth: toolbarWidth, left: Math.min(0, geometry.gridWidthPx - activeBox.col * GRID_CELL_PX - toolbarWidth - 2) }}
             className={cn(
-              'absolute left-0 z-40 flex max-w-[660px] flex-wrap items-center gap-1 rounded-md border border-white/15 bg-neutral-950/95 px-1.5 py-1 text-[10px] text-neutral-200 shadow-xl backdrop-blur-sm',
+              'ct-block-toolbar absolute z-40 flex w-max flex-wrap items-center gap-1 rounded-md border px-1.5 py-1 text-[10px] shadow-xl',
               toolbarBelow ? 'top-full mt-1.5' : 'bottom-full mb-1.5',
             )}
           >
@@ -297,45 +340,36 @@ export function GridBlockItem({
               onPointerDown={(e) => startPointerInteraction(e, 'move')}
               title={isLocked ? 'Element is locked to grid' : 'Drag to move on dot grid'}
               className={cn(
-                'inline-flex items-center gap-1 rounded px-1 py-0.5 font-semibold text-neutral-300',
-                !isLocked && 'cursor-grab hover:bg-white/10 active:cursor-grabbing',
+                'inline-flex items-center gap-1 rounded px-1 py-0.5 font-semibold',
+                !isLocked && 'cursor-grab active:cursor-grabbing',
               )}
             >
-              <GripVertical className="size-3 text-neutral-500" />
+              <GripVertical className="size-3 ct-toolbar-muted" />
               {blockTypeLabel(block.type)}
-              <span className="font-normal text-neutral-500">
+              <span className="font-normal ct-toolbar-muted">
                 {activeBox.colSpan}×{activeBox.rowSpan}
               </span>
             </span>
 
-            <span className="h-3.5 w-px bg-white/10" />
+            <span className="ct-toolbar-divider" />
 
             {/* Quick Width Fractions */}
-            <div className="flex items-center gap-0.5" title="Quick column width">
-              <button
-                type="button"
-                disabled={isLocked}
-                onClick={() => applyWidthFraction(0.333)}
-                className="rounded px-1.5 py-0.5 text-[9.5px] font-medium text-neutral-300 hover:bg-white/10 disabled:opacity-35"
-              >
-                1/3
-              </button>
-              <button
-                type="button"
-                disabled={isLocked}
-                onClick={() => applyWidthFraction(0.5)}
-                className="rounded px-1.5 py-0.5 text-[9.5px] font-medium text-neutral-300 hover:bg-white/10 disabled:opacity-35"
-              >
-                1/2
-              </button>
-              <button
-                type="button"
-                disabled={isLocked}
-                onClick={() => applyWidthFraction(1)}
-                className="rounded px-1.5 py-0.5 text-[9.5px] font-medium text-neutral-300 hover:bg-white/10 disabled:opacity-35"
-              >
-                Full
-              </button>
+            <div className="flex items-center gap-0.5" role="group" aria-label="Block width">
+              {([
+                { label: '⅓ width', fraction: 1 / 3, description: 'one third of the printable area' },
+                { label: '½ width', fraction: 1 / 2, description: 'half the printable area' },
+                { label: 'Full width', fraction: 1, description: 'the full printable width' },
+              ]).map(({ label, fraction, description }) => {
+                const cols = Math.floor(geometry.gridCols * fraction);
+                const tooNarrow = cols < blockSpanRules(block.type, block).minColSpan;
+                const active = activeBox.colSpan === cols;
+                return <button key={label} type="button" aria-pressed={active} disabled={isLocked || tooNarrow}
+                  title={tooNarrow ? 'This block needs more width' : `Set width to ${description}`}
+                  onClick={() => applyWidthFraction(fraction)}
+                  className={cn('rounded px-1.5 py-0.5 text-[9.5px] font-medium disabled:opacity-35', active && 'ct-toolbar-current')}>
+                  {label}
+                </button>;
+              })}
             </div>
 
             {(block.type === 'checklist' ||
@@ -346,7 +380,7 @@ export function GridBlockItem({
                 disabled={isLocked}
                 onClick={fitBlockHeight}
                 title="Auto-fit height to rows (clamped to A4 page)"
-                className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9.5px] font-medium text-neutral-300 hover:bg-white/10 disabled:opacity-35"
+                className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[9.5px] font-medium disabled:opacity-35"
               >
                 <Maximize2 className="size-2.5" />
                 Fit H
@@ -356,7 +390,7 @@ export function GridBlockItem({
             {/* Block-specific quick toggles */}
             {block.type === 'heading' && (
               <>
-                <span className="h-3.5 w-px bg-white/10" />
+                <span className="ct-toolbar-divider" />
                 {([1, 2, 3] as const).map((lvl) => (
                   <button
                     key={lvl}
@@ -370,8 +404,8 @@ export function GridBlockItem({
                     className={cn(
                       'rounded px-1.5 py-0.5 text-[9.5px] font-semibold',
                       Number(block.config.level ?? 2) === lvl
-                        ? 'bg-flame-500/25 text-flame-300'
-                        : 'text-neutral-400 hover:bg-white/10',
+                        ? 'ct-toolbar-current'
+                        : 'ct-toolbar-muted',
                     )}
                   >
                     H{lvl}
@@ -380,9 +414,9 @@ export function GridBlockItem({
               </>
             )}
 
-            {block.type === 'textField' && (
+            {block.type === 'textField' && block.config.inputType !== 'date' && (
               <>
-                <span className="h-3.5 w-px bg-white/10" />
+                <span className="ct-toolbar-divider" />
                 <button
                   type="button"
                   onClick={() =>
@@ -394,8 +428,8 @@ export function GridBlockItem({
                   className={cn(
                     'rounded px-1.5 py-0.5 text-[9.5px] font-medium',
                     block.config.multiline
-                      ? 'bg-flame-500/25 text-flame-300'
-                      : 'text-neutral-400 hover:bg-white/10',
+                      ? 'ct-toolbar-current'
+                      : 'ct-toolbar-muted',
                   )}
                 >
                   {block.config.multiline ? 'Multiline' : 'Single-line'}
@@ -405,7 +439,7 @@ export function GridBlockItem({
 
             {block.type === 'lines' && (
               <>
-                <span className="h-3.5 w-px bg-white/10" />
+                <span className="ct-toolbar-divider" />
                 <div className="inline-flex items-center gap-0.5">
                   <button
                     type="button"
@@ -419,11 +453,11 @@ export function GridBlockItem({
                       }))
                     }
                     title="Fewer lines"
-                    className="rounded p-0.5 text-neutral-300 hover:bg-white/10"
+                    className="rounded p-0.5"
                   >
                     <Minus className="size-3" />
                   </button>
-                  <span className="px-1 text-[9.5px] text-neutral-300">
+                  <span className="px-1 text-[9.5px]">
                     {Number(block.config.count ?? 4)}L
                   </span>
                   <button
@@ -438,7 +472,7 @@ export function GridBlockItem({
                       }))
                     }
                     title="More lines"
-                    className="rounded p-0.5 text-neutral-300 hover:bg-white/10"
+                    className="rounded p-0.5"
                   >
                     <Plus className="size-3" />
                   </button>
@@ -448,7 +482,7 @@ export function GridBlockItem({
 
             {block.type === 'checklist' && (
               <>
-                <span className="h-3.5 w-px bg-white/10" />
+                <span className="ct-toolbar-divider" />
                 <button
                   type="button"
                   onClick={() =>
@@ -461,37 +495,20 @@ export function GridBlockItem({
                       },
                     }))
                   }
-                  className="rounded px-1.5 py-0.5 text-[9.5px] font-medium text-neutral-300 hover:bg-white/10"
+                  className="rounded px-1.5 py-0.5 text-[9.5px] font-medium"
                 >
                   {block.config.choiceStyle === 'yesNo' ? 'Yes/No' : 'Pass/Fail'}
                 </button>
               </>
             )}
 
-            {block.type === 'table' && (
-              <>
-                <span className="h-3.5 w-px bg-white/10" />
-                <button
-                  type="button"
-                  onClick={() =>
-                    onPatchBlock((cur) => ({
-                      ...cur,
-                      config: {
-                        ...cur.config,
-                        accent: cur.config.accent === 'danger' ? 'default' : 'danger',
-                      },
-                    }))
-                  }
-                  className="rounded px-1.5 py-0.5 text-[9.5px] font-medium text-neutral-300 hover:bg-white/10"
-                >
-                  {block.config.accent === 'danger' ? 'Red bar' : 'Orange bar'}
-                </button>
-              </>
+            {supportsReportHeaderColors(block.type) && (
+              <ReportHeaderColorControls block={block} onPatch={onPatchBlock} />
             )}
 
             {block.type === 'spacer' && (
               <>
-                <span className="h-3.5 w-px bg-white/10" />
+                <span className="ct-toolbar-divider" />
                 <button
                   type="button"
                   onClick={() =>
@@ -503,14 +520,14 @@ export function GridBlockItem({
                       },
                     }))
                   }
-                  className="rounded px-1.5 py-0.5 text-[9.5px] font-medium text-neutral-300 hover:bg-white/10"
+                  className="rounded px-1.5 py-0.5 text-[9.5px] font-medium"
                 >
                   {block.config.showRule === false ? 'Blank gap' : 'Line rule'}
                 </button>
               </>
             )}
 
-            <span className="h-3.5 w-px bg-white/10" />
+            <span className="ct-toolbar-divider" />
 
             {/* Lock / Unlock Element to Dot Grid */}
             <button
@@ -524,8 +541,8 @@ export function GridBlockItem({
               className={cn(
                 'inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[9.5px] font-semibold transition-colors',
                 isLocked
-                  ? 'bg-sky-500/25 text-sky-300 ring-1 ring-sky-400/40'
-                  : 'text-neutral-300 hover:bg-white/10',
+                  ? 'ct-toolbar-locked'
+                  : 'text-neutral-300',
               )}
             >
               {isLocked ? (
@@ -545,7 +562,7 @@ export function GridBlockItem({
               type="button"
               onClick={onDuplicate}
               title="Duplicate block"
-              className="rounded p-1 text-neutral-300 hover:bg-white/10 hover:text-white"
+              className="rounded p-1"
             >
               <Copy className="size-3" />
             </button>
@@ -554,7 +571,7 @@ export function GridBlockItem({
               type="button"
               onClick={onDelete}
               title="Delete block (Del)"
-              className="rounded p-1 text-neutral-400 hover:bg-red-500/20 hover:text-red-300"
+              className="rounded p-1 ct-toolbar-danger"
             >
               <Trash2 className="size-3" />
             </button>

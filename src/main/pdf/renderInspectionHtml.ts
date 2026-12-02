@@ -1,6 +1,6 @@
 import { formatAddress } from '../../shared/address';
 import { cadenceLabel } from '../../shared/cadence';
-import type { Block, Document } from '../../shared/document';
+import { choiceAnswers, choiceRowIds, REPORT_CONTACT_FIELDS, type Block, type ChoiceOption, type Document, type ReportContactDetails } from '../../shared/document';
 import { isFormInspectionDocument } from '../../shared/form';
 import type { PdfInspectionExport } from '../../shared/pdf';
 import type { Inspection } from '../../shared/inspection';
@@ -19,13 +19,13 @@ function dash(value: string | null | undefined): string {
   return trimmed ? escapeHtml(trimmed) : '—';
 }
 
-function renderBlocks(blocks: Block[]): string {
+function renderBlocks(blocks: Block[], client: Client | null): string {
   return blocks
     .map((block) => {
       if (block.type === 'section') {
         const included = (block.value as { included?: boolean } | null)?.included ?? true;
         if (block.config.optional && !included) return '';
-        const children = block.children ? renderBlocks(block.children) : '';
+        const children = block.children ? renderBlocks(block.children, client) : '';
         if (!children.trim()) return '';
         const landscape = block.config.pageOrientation === 'landscape';
         return `
@@ -34,12 +34,12 @@ function renderBlocks(blocks: Block[]): string {
             ${children}
           </section>`;
       }
-      return renderBlock(block);
+      return renderBlock(block, client);
     })
     .join('');
 }
 
-function renderBlock(block: Block): string {
+function renderBlock(block: Block, client: Client | null): string {
   switch (block.type) {
     case 'heading': {
       const level = Math.min(3, Math.max(1, (block.config.level as number) ?? 2));
@@ -67,6 +67,26 @@ function renderBlock(block: Block): string {
             )
             .join('')}
         </div>`;
+    }
+    case 'choice': {
+      const options = (block.config.options as ChoiceOption[] | undefined) ?? [];
+      const answers = choiceAnswers(block);
+      return `<div class="block field"><div class="field-label">${escapeHtml(block.label || 'Result')}</div>
+        <table class="checklist-table"><thead><tr>${options.map(({ label }) => `<th>${escapeHtml(label)}</th>`).join('')}</tr></thead>
+          <tbody>${choiceRowIds(block).map((id) => `<tr>${options.map((option) =>
+            `<td>${option.id === answers[id] ? '☑' : '☐'}</td>`).join('')}</tr>`).join('')}</tbody>
+        </table></div>`;
+    }
+    case 'checkbox':
+    case 'radio': {
+      const marks = block.type === 'checkbox' ? ['☐', '☑'] : ['○', '◉'];
+      return `<div class="block field">${marks[Number(block.value === true)]} ${escapeHtml(block.label || 'Option')}</div>`;
+    }
+    case 'contactDetails': {
+      const value = (block.value ?? {}) as ReportContactDetails;
+      return `<div class="block field"><div class="field-label">${escapeHtml(block.label || 'Site Contacts')}</div>
+        ${REPORT_CONTACT_FIELDS.map(({ key, label }) =>
+          `<div class="info-row"><span class="info-label">${label}</span><span>${dash(value[key] ?? client?.[key])}</span></div>`).join('')}</div>`;
     }
     case 'checklist': {
       const items = (block.config.items as { id: string; label: string }[]) ?? [];
@@ -374,7 +394,7 @@ export function renderInspectionHtml(
   </div>
 
   <main class="body">
-    ${renderBlocks(document.blocks)}
+    ${renderBlocks(document.blocks, client)}
   </main>
 
   <footer class="footer">

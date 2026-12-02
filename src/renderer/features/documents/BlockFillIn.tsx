@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState, type ChangeEvent } from 'react';
-import type { Block, BlockPath } from '../../../shared/document';
-import { insertBlock, markChecklistsNaInTree, updateBlock } from '../../../shared/document';
+import type { Block, BlockPath, ChoiceOption, ReportContactDetails } from '../../../shared/document';
+import { choiceAnswers, choiceRowIds, insertBlock, markChecklistsNaInTree, radioGroup, REPORT_CONTACT_FIELDS, updateBlock } from '../../../shared/document';
 import { docAnchorId } from '../../../shared/document/outline';
 import { inputCls } from '../../lib/inputCls';
 import { blockTypeLabel } from '../customTemplates/blockCatalog';
@@ -428,6 +428,7 @@ const BlockFillInItem = memo(function BlockFillInItem({
           </span>
           <LazyTextInput
             className={`${inputCls} ${(block.config.multiline as boolean) ? 'min-h-24 resize-y' : ''}`}
+            type={block.config.inputType === 'date' ? 'date' : 'text'}
             multiline={Boolean(block.config.multiline)}
             value={(block.value as string) ?? ''}
             placeholder={(block.config.placeholder as string) ?? ''}
@@ -436,6 +437,47 @@ const BlockFillInItem = memo(function BlockFillInItem({
           />
         </label>
       );
+    case 'choice': {
+      const options = (block.config.options as ChoiceOption[] | undefined) ?? [];
+      const value = choiceAnswers(block);
+      return (
+        <fieldset className="grid gap-2 text-sm">
+          <legend className="mb-1 text-xs font-medium text-[var(--ba-text-secondary)]">{block.label || 'Result'}</legend>
+          {choiceRowIds(block).map((rowId) => <div key={rowId} className="flex flex-wrap gap-3">
+            {options.map((option) => <label key={option.id} className="flex items-center gap-1">
+              <input type="radio" name={`${block.id}-${rowId}`} checked={value[rowId] === option.id}
+                disabled={readOnly} onChange={() => onValueChange(path, { ...value, [rowId]: option.id })} />
+              {option.label}
+            </label>)}
+          </div>)}
+        </fieldset>
+      );
+    }
+    case 'checkbox':
+    case 'radio': {
+      const group = radioGroup(block);
+      return (
+        <label className="flex gap-2 text-sm">
+          <input type={block.type} name={group ? `standalone-${group}` : block.id}
+            checked={block.value === true} disabled={readOnly}
+            onChange={(event) => onValueChange(path, event.currentTarget.checked)} />
+          {block.label || (block.type === 'checkbox' ? 'Checkbox' : 'Radio option')}
+        </label>
+      );
+    }
+    case 'contactDetails': {
+      const value = (block.value ?? {}) as ReportContactDetails;
+      return (
+        <fieldset className="grid grid-cols-2 gap-2">
+          <legend className="mb-1 text-xs font-medium text-[var(--ba-text-secondary)]">{block.label || 'Site Contacts'}</legend>
+          {REPORT_CONTACT_FIELDS.map(({ key, label }) => <label key={key} className="text-xs">
+            {label}
+            <LazyTextInput value={value[key] ?? ''} className={inputCls}
+              onCommit={(text) => onValueChange(path, { ...value, [key]: text })} readOnly={readOnly} />
+          </label>)}
+        </fieldset>
+      );
+    }
     case 'lines': {
       const count = Math.max(1, (block.config.count as number) ?? 1);
       const lineValues = normalizeLinesValue(block.value, count);

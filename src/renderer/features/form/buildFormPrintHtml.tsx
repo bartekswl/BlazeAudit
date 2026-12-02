@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { DocumentContext } from '../../../shared/document';
 import type { BuiltinTemplate, FormDefinition } from '../../../shared/form';
 import { FormPageCanvas } from './FormPageCanvas';
+import { collectDocumentCss } from './collectDocumentCss';
 import { measureLinedNotesPdfRowHeights } from './measureLinedNotesPdfRowHeights';
 
 /**
@@ -3368,53 +3369,6 @@ function escapeHtml(value: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 }
-
-/** Session cache — theme/CSS almost never changes between exports. */
-let cachedDocumentCss: string | null = null;
-let cachedDocumentCssKey: string | null = null;
-
-function documentCssCacheKey(): string {
-  const theme = document.documentElement.getAttribute('data-theme') ?? '';
-  const sheets = Array.from(document.styleSheets);
-  const hrefs = sheets.map((sheet) => sheet.href ?? `inline:${sheet.ownerNode?.nodeName ?? '?'}`);
-  return `${theme}|${sheets.length}|${hrefs.join('\n')}`;
-}
-
-/** Collect every stylesheet the live document uses (Tailwind + theme + components). */
-async function collectDocumentCss(): Promise<string> {
-  const key = documentCssCacheKey();
-  if (cachedDocumentCss && cachedDocumentCssKey === key) return cachedDocumentCss;
-
-  const parts: string[] = [];
-  const sheets = Array.from(document.styleSheets);
-
-  for (const sheet of sheets) {
-    try {
-      const rules = sheet.cssRules;
-      const ruleTexts: string[] = new Array(rules.length);
-      for (let i = 0; i < rules.length; i += 1) {
-        ruleTexts[i] = rules[i].cssText;
-      }
-      const text = ruleTexts.join('\n');
-      if (text) parts.push(text);
-    } catch {
-      // Cross-origin / file:// stylesheets block cssRules — fetch the source.
-      if (sheet.href) {
-        try {
-          const res = await fetch(sheet.href);
-          parts.push(await res.text());
-        } catch {
-          /* skip unreadable sheet */
-        }
-      }
-    }
-  }
-
-  cachedDocumentCss = parts.join('\n');
-  cachedDocumentCssKey = key;
-  return cachedDocumentCss;
-}
-
 
 export interface FormPrintInput {
   form: FormDefinition;

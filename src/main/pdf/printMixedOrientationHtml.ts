@@ -14,8 +14,9 @@ const { PDFDocument } = require('pdf-lib') as {
   PDFDocument: typeof PDFDocumentType;
 };
 
-/** A4 in inches (Electron `pageSize` object uses inches). */
-const A4_PORTRAIT_IN = { width: 8.2677165354, height: 12.9133858268 } as const;
+/** Electron's pageSize object uses inches. */
+const FORM_PORTRAIT_IN = { width: 8.2677165354, height: 12.9133858268 } as const;
+const A4_PORTRAIT_IN = { width: 8.2677165354, height: 11.6929133858 } as const;
 const A4_LANDSCAPE_IN = { width: 11.6929133858, height: 8.2677165354 } as const;
 
 type Orientation = 'portrait' | 'landscape';
@@ -68,9 +69,9 @@ export async function printMixedOrientationHtmlToPdf(html: string): Promise<Buff
       tmpDir = await loadPrintHtml(win, html);
       await waitForPrintReady(win);
 
-      const landscapeFlags = (await win.webContents.executeJavaScript(`
+      const { landscapeFlags, a4Portrait, overflow } = (await win.webContents.executeJavaScript(`
         (() => {
-          const root = document.querySelector('.form-print-root') || document.body;
+          const root = document.querySelector('.form-print-root, .ct-print-root') || document.body;
           let sheets = Array.from(root.querySelectorAll(':scope > .form-page-sheet'));
           if (!sheets.length) {
             sheets = Array.from(root.querySelectorAll(':scope > .form-page'));
@@ -80,23 +81,49 @@ export async function printMixedOrientationHtmlToPdf(html: string): Promise<Buff
           }
           window.__baPdfRoot = root;
           window.__baPdfSheets = sheets;
-          return sheets.map((el) =>
-            el.classList.contains('form-page-sheet--landscape') ||
-            el.classList.contains('section-landscape'),
-          );
+          const a4Portrait = root.dataset.pdfPageSize === 'a4';
+          let overflow = null;
+          if (a4Portrait) {
+            for (const [index, sheet] of sheets.entries()) {
+              const blocks = Array.from(sheet.querySelectorAll('[data-report-block]'));
+              const block = blocks.find((candidate) => [
+                candidate,
+                ...candidate.querySelectorAll('.ct-report-table-body, .ct-field-input-well, .ct-lined-notes-rows, .ct-choice-table-body, .ct-contact-panel'),
+              ].some((node) => node.scrollHeight > node.clientHeight + 2 ||
+                node.scrollWidth > node.clientWidth + 2));
+              if (block) {
+                overflow = { page: index + 1, label: block.dataset.reportBlock };
+                break;
+              }
+            }
+          }
+          return {
+            a4Portrait,
+            overflow,
+            landscapeFlags: sheets.map((el) =>
+              el.classList.contains('form-page-sheet--landscape') ||
+              el.classList.contains('section-landscape'),
+            ),
+          };
         })()
-      `)) as boolean[];
+      `)) as { landscapeFlags: boolean[]; a4Portrait: boolean; overflow: { page: number; label: string } | null };
+
+      if (overflow) {
+        throw new Error(`“${overflow.label}” on page ${overflow.page} exceeds its printed space.`);
+      }
 
       if (!Array.isArray(landscapeFlags) || landscapeFlags.length === 0) {
         const pdf = await win.webContents.printToPDF({
           ...PRINT_OPTS_BASE,
           landscape: false,
-          pageSize: A4_PORTRAIT_IN,
+          pageSize: FORM_PORTRAIT_IN,
         });
         return Buffer.from(pdf);
       }
 
       const segments = groupOrientationSegments(landscapeFlags);
+      const portraitHeight = a4Portrait ? 297 : 328;
+      const portraitSize = a4Portrait ? A4_PORTRAIT_IN : FORM_PORTRAIT_IN;
       const parts: Uint8Array[] = [];
 
       for (const segment of segments) {
@@ -134,13 +161,13 @@ export async function printMixedOrientationHtmlToPdf(html: string): Promise<Buff
   min-height: 210mm;
   max-height: 210mm;
 }`
-                : `@page { size: 210mm 328mm; margin: 0; }
+                : `@page { size: 210mm ${portraitHeight}mm; margin: 0; }
 .form-page-sheet, .form-page {
   page: auto;
   width: 210mm;
-  height: 328mm;
-  min-height: 328mm;
-  max-height: 328mm;
+  height: ${portraitHeight}mm;
+  min-height: ${portraitHeight}mm;
+  max-height: ${portraitHeight}mm;
 }`,
             )};
           })()
@@ -153,7 +180,7 @@ export async function printMixedOrientationHtmlToPdf(html: string): Promise<Buff
         const pdf = await win.webContents.printToPDF({
           ...PRINT_OPTS_BASE,
           landscape: isLandscape,
-          pageSize: isLandscape ? A4_LANDSCAPE_IN : A4_PORTRAIT_IN,
+          pageSize: isLandscape ? A4_LANDSCAPE_IN : portraitSize,
         });
         parts.push(pdf);
       }

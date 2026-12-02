@@ -1,45 +1,61 @@
-import { useRef } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { ImagePlus, Plus, X } from 'lucide-react';
 import {
   DEFAULT_TABLE_COL_WIDTH,
   DEFAULT_TABLE_ROW_HEIGHT,
+  choiceAnswers,
+  choiceRowIds,
   newBlockId,
+  radioGroup,
   readTableValue,
+  REPORT_CONTACT_FIELDS,
 } from '../../../shared/document';
-import type { Block, ChecklistItem, TableColumn } from '../../../shared/document';
+import type { Block, ChecklistItem, ChoiceOption, DocumentContext, ReportContactDetails, TableColumn } from '../../../shared/document';
 import { cn } from '../../lib/cn';
+import { formatMmDdYyFromIso } from '../../../shared/dates';
+import { InspectionDateField } from '../../components/InspectionDateField';
+import { FormCheckGlyph } from '../form/FormCheckGlyph';
 import { gridSpanToMm, type GridBox } from './pageModel';
+import { reportHeaderColor } from './reportHeaderStyle';
 
-export function CanvasBlockView({
-  block,
-  box,
-  editable,
-  selected,
-  onPatchBlock,
-}: {
+type CanvasBlockProps = {
   block: Block;
   box: GridBox;
   editable: boolean;
+  fillIn?: boolean;
+  allowRows?: boolean;
   selected: boolean;
+  context?: DocumentContext | null;
   onPatchBlock: (updater: (current: Block) => Block) => void;
-}) {
+};
+
+export function CanvasBlockView(props: CanvasBlockProps) {
+  const { block } = props;
+  const background = reportHeaderColor(block.config.headerBackground);
+  const foreground = reportHeaderColor(block.config.headerForeground);
+  const style = {
+    '--ct-header-background': background,
+    '--ct-header-foreground': foreground,
+  } as CSSProperties;
+
+  return <div className="ct-report-content" style={style}
+    data-header-background={background} data-header-foreground={foreground}><CanvasBlockContent {...props} /></div>;
+}
+
+function CanvasBlockContent({
+  block, box, editable, selected, context, onPatchBlock, fillIn = false, allowRows = false,
+}: CanvasBlockProps) {
   const stopDragFromInput = (e: React.PointerEvent | React.MouseEvent) => {
     e.stopPropagation();
   };
+  const writeValue = (value: unknown) => onPatchBlock((current) => ({ ...current, value }));
 
   switch (block.type) {
     case 'heading': {
       const level = Math.min(3, Math.max(1, Number(block.config.level ?? 2)));
       const text = (block.config.text as string) ?? '';
-      const sizeCls =
-        level === 1
-          ? 'text-[13px] font-extrabold tracking-wide uppercase'
-          : level === 2
-            ? 'text-[11.5px] font-bold tracking-wide'
-            : 'text-[10.5px] font-semibold';
-
       return (
-        <div className="ct-heading-banner">
+        <div className="ct-heading-banner" data-heading-level={level}>
           {editable ? (
             <input
               type="text"
@@ -52,10 +68,10 @@ export function CanvasBlockView({
                 }))
               }
               placeholder="Section heading…"
-              className={cn('ct-inline-input', sizeCls)}
+              className="ct-inline-input form-page-section-title"
             />
           ) : (
-            <span className={cn('truncate', sizeCls)}>{text || 'Section'}</span>
+            <span className="form-page-section-title ct-report-value">{text}</span>
           )}
         </div>
       );
@@ -64,7 +80,7 @@ export function CanvasBlockView({
     case 'paragraph': {
       const text = (block.config.text as string) ?? '';
       return (
-        <div className="flex h-full w-full flex-col overflow-hidden rounded border border-[var(--ct-line-soft)] border-l-[3px] border-l-slate-500 bg-[var(--ct-surface-card)] px-2.5 py-1.5 text-[10px] leading-snug text-[var(--ct-ink-secondary)]">
+        <div className="ct-paragraph-block flex h-full w-full flex-col overflow-hidden rounded border border-[var(--ct-line-soft)] border-l-[3px] border-l-slate-500 bg-[var(--ct-surface-card)] px-2.5 py-1.5 text-[10px] leading-snug text-[var(--ct-ink-secondary)]">
           {editable ? (
             <textarea
               value={text}
@@ -86,10 +102,13 @@ export function CanvasBlockView({
     }
 
     case 'textField': {
-      const multiline = Boolean(block.config.multiline);
+      const value = typeof block.value === 'string' ? block.value : '';
+      const inputType = block.config.inputType === 'date' ? 'date' : 'text';
+      const displayValue = inputType === 'date' && value ? formatMmDdYyFromIso(value) || value : value;
+      const multiline = inputType === 'text' && Boolean(block.config.multiline);
       const placeholder = (block.config.placeholder as string) ?? '';
       return (
-        <div className="ct-field-card rounded border border-[var(--ct-line-soft)] bg-[var(--ct-surface-card)]">
+        <div className="ct-field-card bg-[var(--ct-surface-card)]">
           <div className="ct-field-label">
             {editable ? (
               <input
@@ -107,7 +126,7 @@ export function CanvasBlockView({
             )}
           </div>
           <div className="ct-field-input-well flex items-start">
-            {editable ? (
+            {editable && inputType === 'text' ? (
               multiline ? (
                 <textarea
                   value={placeholder}
@@ -136,18 +155,103 @@ export function CanvasBlockView({
                   className="ct-inline-input text-[10px] italic text-[var(--ct-ink-muted)] placeholder:text-[var(--ct-ink-faint)]"
                 />
               )
+            ) : fillIn && inputType === 'date' ? (
+              <InspectionDateField value={value} onChange={writeValue} compact className="ct-report-date"
+                ariaLabel={block.label || 'Date'} dateBounds={CUSTOM_DATE_BOUNDS} />
+            ) : fillIn ? (
+              <ReportValueInput
+                value={value}
+                type={inputType}
+                label={block.label || 'Field'}
+                placeholder={placeholder}
+                multiline={multiline}
+                onChange={writeValue}
+              />
             ) : (
-              <span className="text-[10px] italic text-[var(--ct-ink-faint)]">
-                {placeholder || '\u00a0'}
-              </span>
+              <span className="ct-report-value">{displayValue || '\u00a0'}</span>
             )}
           </div>
         </div>
       );
     }
 
+    case 'choice':
+      return <ReportChoiceBlock block={block} editing={editable} selected={selected}
+        fillIn={fillIn} onPatch={onPatchBlock} />;
+
+    case 'checkbox':
+    case 'radio': {
+      const radio = block.type === 'radio';
+      const checked = block.value === true;
+      const label = block.label || (radio ? 'Radio option' : 'Checkbox');
+      const group = radioGroup(block);
+      return (
+        <div className="ct-mark-panel">
+          <label className="ct-single-mark">
+            {fillIn ? radio ? (
+              <input type="radio" name={group ? `standalone-${group}` : block.id} aria-label={label}
+                checked={checked} onChange={() => writeValue(true)}
+                onClick={() => { if (checked) writeValue(false); }} />
+            ) : (
+              <input type="checkbox" aria-label={label} checked={checked}
+                onChange={(event) => writeValue(event.currentTarget.checked)} />
+            ) : radio ? (
+              <span className="ct-printed-radio" data-checked={checked} aria-hidden />
+            ) : (
+              <FormCheckGlyph className="ct-report-choice-glyph" checked={checked} />
+            )}
+            {editable ? <input className="ct-inline-input" aria-label="Mark label"
+              value={block.label ?? ''} onPointerDown={stopDragFromInput}
+              onChange={(event) => {
+                const label = event.currentTarget.value;
+                onPatchBlock((current) => ({ ...current, label }));
+              }} /> : <span className="ct-report-value">{label}</span>}
+          </label>
+          {editable && radio && <input className="ct-mark-group ct-inline-input" aria-label="Radio group"
+            title="Radio buttons with the same group name share one selection"
+            placeholder="Optional radio group" value={(block.config.group as string | undefined) ?? ''}
+            onPointerDown={stopDragFromInput} onChange={(event) => {
+              const group = event.currentTarget.value;
+              onPatchBlock((current) => ({ ...current, config: { ...current.config, group } }));
+            }} />}
+        </div>
+      );
+    }
+
+    case 'contactDetails': {
+      const contactValues = (block.value ?? {}) as ReportContactDetails;
+      return (
+        <div className="ct-contact-panel">
+          <div className="ct-panel-caption">
+            {editable ? <input aria-label="Contact block title" className="ct-inline-input"
+              value={block.label ?? ''} onPointerDown={stopDragFromInput}
+              onChange={(event) => {
+                const label = event.currentTarget.value;
+                onPatchBlock((current) => ({ ...current, label }));
+              }} /> : <span>{block.label || 'Site Contacts'}</span>}
+          </div>
+          <dl className="ct-contact-fields">
+            {REPORT_CONTACT_FIELDS.map(({ key, label }) => {
+              const value = contactValues[key] ?? context?.client[key] ?? '';
+              return (
+                <div key={key}>
+                  <dt>{label}</dt>
+                  <dd>{fillIn ? <ReportValueInput label={label} value={value} onChange={(text) =>
+                    onPatchBlock((current) => ({
+                      ...current, value: { ...(current.value as ReportContactDetails | null), [key]: text },
+                    }))
+                  } /> : <span className="ct-report-value">{value || '\u00a0'}</span>}</dd>
+                </div>
+              );
+            })}
+          </dl>
+        </div>
+      );
+    }
+
     case 'lines': {
       const count = Math.max(1, Math.min(40, Number(block.config.count ?? 4)));
+      const previousLines = Array.isArray(block.value) ? block.value : typeof block.value === 'string' ? block.value.split(/\r?\n/) : [];
       return (
         <div className="ct-lined-notes-panel">
           <div className="ct-lined-notes-header">
@@ -165,14 +269,22 @@ export function CanvasBlockView({
             ) : (
               <span className="truncate">{block.label || 'Notes'}</span>
             )}
-            <span className="shrink-0 text-[8.5px] font-medium opacity-75">
-              {count} {count === 1 ? 'line' : 'lines'}
-            </span>
           </div>
           <div className="ct-lined-notes-rows">
-            {Array.from({ length: count }).map((_, idx) => (
-              <div key={idx} className="ct-lined-rule" />
-            ))}
+            {Array.from({ length: Math.max(count, previousLines.length) }, (_, index) => {
+              const value = typeof previousLines[index] === 'string' ? previousLines[index] : '';
+              return (
+                <div key={index} className="ct-lined-rule">
+                  {fillIn ? (
+                    <ReportValueInput value={value} label={`${block.label || 'Notes'}, line ${index + 1}`} onChange={(text) => {
+                      const lines = Array.from({ length: Math.max(count, previousLines.length) }, (_, i) => previousLines[i] ?? '');
+                      lines[index] = text;
+                      writeValue(lines);
+                    }} />
+                  ) : <span className="ct-report-value">{value || '\u00a0'}</span>}
+                </div>
+              );
+            })}
           </div>
         </div>
       );
@@ -183,6 +295,7 @@ export function CanvasBlockView({
         <ChecklistBlockCanvas
           block={block}
           editable={editable}
+          fillIn={fillIn}
           selected={selected}
           onPatchBlock={onPatchBlock}
         />
@@ -193,12 +306,15 @@ export function CanvasBlockView({
         <TableBlockCanvas
           block={block}
           editable={editable}
+          fillIn={fillIn}
+          allowRows={fillIn && allowRows}
           selected={selected}
           onPatchBlock={onPatchBlock}
         />
       );
 
-    case 'signature':
+    case 'signature': {
+      const signature = (block.value as { name?: string; date?: string | null } | null) ?? {};
       return (
         <div className="ct-signoff-panel">
           <div className="ct-panel-caption">
@@ -222,13 +338,19 @@ export function CanvasBlockView({
               <span className="text-[8px] font-bold uppercase tracking-wider text-[var(--ct-ink-muted)]">
                 Inspector / Technician Name
               </span>
-              <span className="text-[9.5px] italic text-[var(--ct-ink-faint)]">[Print Name]</span>
+              {fillIn ? (
+                <ReportValueInput label="Inspector / Technician Name" value={signature.name ?? ''}
+                  onChange={(name) => writeValue({ ...signature, name })} />
+              ) : <span className="ct-report-value">{signature.name || '\u00a0'}</span>}
             </div>
             <div className="flex flex-col justify-between border-b border-[var(--ct-line-strong)] pb-1">
               <span className="text-[8px] font-bold uppercase tracking-wider text-[var(--ct-ink-muted)]">
                 Date Signed
               </span>
-              <span className="text-[9.5px] italic text-[var(--ct-ink-faint)]">[YYYY-MM-DD]</span>
+              {fillIn ? (
+                <ReportValueInput label="Date Signed" type="date" value={signature.date ?? ''}
+                  onChange={(date) => writeValue({ ...signature, date: date || null })} />
+              ) : <span className="ct-report-value">{signature.date || '\u00a0'}</span>}
             </div>
             <div className="col-span-2 flex items-end justify-between border-b border-[var(--ct-ink-secondary)] pb-0.5 pt-1">
               <span className="text-[8px] font-bold uppercase tracking-wider text-[var(--ct-ink-muted)]">
@@ -240,9 +362,10 @@ export function CanvasBlockView({
         </div>
       );
 
+    }
     case 'image':
       return (
-        <div className="flex h-full w-full flex-col justify-between overflow-hidden rounded border border-dashed border-[var(--ct-line-strong)] bg-[var(--ct-surface-subtle)] p-2">
+        <div className="ct-image-block flex h-full w-full flex-col justify-between overflow-hidden rounded border border-dashed border-[var(--ct-line-strong)] bg-[var(--ct-surface-subtle)] p-2">
           <div className="flex items-center justify-between gap-2 text-[9px] font-bold uppercase tracking-wider text-[var(--ct-ink-secondary)]">
             {editable ? (
               <input
@@ -272,7 +395,7 @@ export function CanvasBlockView({
     case 'spacer': {
       const showRule = block.config.showRule !== false;
       return (
-        <div className="flex h-full w-full items-center px-1">
+        <div className="ct-spacer-block flex h-full w-full items-center px-1">
           {showRule ? (
             <div className="h-px w-full border-t border-[var(--ct-line-strong)]" />
           ) : (
@@ -287,14 +410,109 @@ export function CanvasBlockView({
   }
 }
 
+function ReportValueInput({ value, label, placeholder, multiline, type = 'text', onChange }: {
+  value: string;
+  label: string;
+  placeholder?: string;
+  multiline?: boolean;
+  type?: 'text' | 'date';
+  onChange: (value: string) => void;
+}) {
+  if (multiline) {
+    return <textarea className="ct-report-input ct-report-input--multiline" aria-label={label} value={value}
+      placeholder={placeholder} onChange={(event) => onChange(event.currentTarget.value)} />;
+  }
+  return <input className="ct-report-input" aria-label={label} type={type} value={value}
+    placeholder={placeholder} onChange={(event) => onChange(event.currentTarget.value)} />;
+}
+
+const CHECKLIST_CHOICES = ['pass', 'fail', 'na'] as const;
+const CUSTOM_DATE_BOUNDS = { min: '1900-01-01', max: '9999-12-31' };
+
+function ReportChoiceBlock({ block, editing, selected, fillIn, onPatch }: {
+  block: Block;
+  editing: boolean;
+  selected: boolean;
+  fillIn: boolean;
+  onPatch: CanvasBlockProps['onPatchBlock'];
+}) {
+  const options = (block.config.options as ChoiceOption[] | undefined) ?? [];
+  const rows = choiceRowIds(block);
+  const answers = choiceAnswers(block);
+  const label = block.label || 'Result';
+  const updateGrid = (options: ChoiceOption[], rowIds: string[]) => onPatch((current) => ({
+    ...current,
+    config: { ...current.config, options, rowIds },
+    value: Object.fromEntries(Object.entries(choiceAnswers(current)).filter(([rowId, answer]) =>
+      rowIds.includes(rowId) && options.some((option) => option.id === answer))),
+  }));
+  const choose = (rowId: string, optionId: string | null) => onPatch((current) => {
+    const value = { ...choiceAnswers(current) };
+    if (optionId === null) delete value[rowId];
+    else value[rowId] = optionId;
+    return { ...current, value };
+  });
+  return (
+    <div className="ct-choice-panel">
+      <div className="ct-panel-caption">
+        {editing ? <input className="ct-inline-input" aria-label="Question title" value={block.label ?? ''}
+          onPointerDown={(event) => event.stopPropagation()} onChange={(event) => {
+            const label = event.currentTarget.value;
+            onPatch((current) => ({ ...current, label }));
+          }} /> : <span>{label}</span>}
+        {editing && selected && <div className="ct-choice-actions" onPointerDown={(event) => event.stopPropagation()}>
+          <button type="button" className="ct-report-action"
+            onClick={() => updateGrid([...options, { id: newBlockId(), label: `Option ${options.length + 1}` }], rows)}>
+            Add option
+          </button>
+          <button type="button" className="ct-report-action" onClick={() => updateGrid(options, [...rows, newBlockId()])}>
+            Add row
+          </button>
+          {rows.length > 1 && <button type="button" className="ct-report-action"
+            title="Remove the last choice row" onClick={() => updateGrid(options, rows.slice(0, -1))}>Remove row</button>}
+        </div>}
+      </div>
+      <div className="ct-choice-table-body">
+        <table className="ct-choice-table" aria-label={label}>
+          <thead><tr>{options.map((option, index) => <th key={option.id} scope="col">
+            <div className="ct-choice-label">
+              {editing ? <input className="ct-inline-input" aria-label={`Option ${index + 1} label`} value={option.label}
+                onPointerDown={(event) => event.stopPropagation()} onChange={(event) => {
+                  const label = event.currentTarget.value;
+                  updateGrid(options.map((item) => item.id === option.id ? { ...item, label } : item), rows);
+                }} /> : <span>{option.label}</span>}
+              {editing && selected && options.length > 2 && <button type="button" aria-label={`Remove option ${index + 1}`}
+                className="ct-choice-remove" onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => updateGrid(options.filter((item) => item.id !== option.id), rows)}><X className="size-3" /></button>}
+            </div>
+          </th>)}</tr></thead>
+          <tbody>{rows.map((rowId, index) => <tr key={rowId}>{options.map((option) =>
+            <td key={option.id}>
+              {fillIn ? <label className="ct-choice-mark">
+                <input type="radio" className="ct-report-choice" name={`${block.id}-${rowId}`} value={option.id}
+                  aria-label={rows.length > 1 ? `Row ${index + 1}: ${option.label}` : option.label}
+                  checked={answers[rowId] === option.id} onChange={() => choose(rowId, option.id)}
+                  onClick={() => { if (answers[rowId] === option.id) choose(rowId, null); }} />
+              </label> : <span className="ct-choice-mark"><FormCheckGlyph className="ct-report-choice-glyph"
+                checked={answers[rowId] === option.id} /></span>}
+            </td>,
+          )}</tr>)}</tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function ChecklistBlockCanvas({
   block,
   editable,
+  fillIn,
   selected,
   onPatchBlock,
 }: {
   block: Block;
   editable: boolean;
+  fillIn: boolean;
   selected: boolean;
   onPatchBlock: (updater: (current: Block) => Block) => void;
 }) {
@@ -302,6 +520,8 @@ function ChecklistBlockCanvas({
   const choiceStyle = block.config.choiceStyle === 'yesNo' ? 'yesNo' : 'passFail';
   const colYes = choiceStyle === 'yesNo' ? 'YES' : 'PASS';
   const colNo = choiceStyle === 'yesNo' ? 'NO' : 'FAIL';
+  const labels = [colYes, colNo, 'N/A'];
+  const values = (block.value as Record<string, string | null> | null) ?? {};
   const inputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const stopDrag = (e: React.PointerEvent | React.MouseEvent) => e.stopPropagation();
@@ -381,9 +601,14 @@ function ChecklistBlockCanvas({
             Item
           </button>
         )}
+        {fillIn && items.length > 0 && (
+          <button className="ct-report-action" type="button" onClick={() =>
+            onPatchBlock((current) => ({ ...current, value: Object.fromEntries(items.map(({ id }) => [id, 'na'])) }))
+          }>Mark all N/A</button>
+        )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-hidden">
+      <div className="ct-report-table-body">
         <table className="ct-report-table">
           <thead>
             <tr>
@@ -427,7 +652,7 @@ function ChecklistBlockCanvas({
                         className="ct-inline-input text-[10px]"
                       />
                     ) : (
-                      <span className="truncate text-[10px]">{item.label}</span>
+                      <span className="ct-report-value">{item.label}</span>
                     )}
                     {editable && selected && items.length > 1 && (
                       <button
@@ -442,15 +667,17 @@ function ChecklistBlockCanvas({
                     )}
                   </div>
                 </td>
-                <td className="ct-report-td text-center">
-                  <span className="ct-check-box-dot" />
-                </td>
-                <td className="ct-report-td text-center">
-                  <span className="ct-check-box-dot" />
-                </td>
-                <td className="ct-report-td text-center">
-                  <span className="ct-check-box-dot" />
-                </td>
+                {CHECKLIST_CHOICES.map((choice, index) => (
+                  <td key={choice} className="ct-report-td text-center">
+                    {fillIn ? (
+                      <input type="radio" className="ct-report-choice" name={`${block.id}-${item.id}`}
+                        aria-label={`${item.label}: ${labels[index]}`} checked={values[item.id] === choice}
+                        onChange={() => onPatchBlock((current) => ({
+                          ...current, value: { ...(current.value as Record<string, string> | null), [item.id]: choice },
+                        }))} />
+                    ) : <FormCheckGlyph className="ct-report-choice-glyph" checked={values[item.id] === choice} />}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>
@@ -463,11 +690,15 @@ function ChecklistBlockCanvas({
 function TableBlockCanvas({
   block,
   editable,
+  fillIn,
+  allowRows,
   selected,
   onPatchBlock,
 }: {
   block: Block;
   editable: boolean;
+  fillIn: boolean;
+  allowRows: boolean;
   selected: boolean;
   onPatchBlock: (updater: (current: Block) => Block) => void;
 }) {
@@ -578,8 +809,7 @@ function TableBlockCanvas({
 
   return (
     <div className="ct-data-table-panel">
-      <div className={cn('ct-accent-strip', isDanger && 'ct-accent-strip--danger')} />
-      <div className="ct-panel-caption">
+      <div className={cn('ct-panel-caption', isDanger && 'ct-panel-caption--danger')}>
         {editable ? (
           <input
             type="text"
@@ -595,9 +825,9 @@ function TableBlockCanvas({
           <span className="truncate">{block.label || 'Table'}</span>
         )}
 
-        {editable && selected && (
+        {((editable && selected) || allowRows) && (
           <div className="flex shrink-0 items-center gap-1">
-            <button
+            {editable && <button
               type="button"
               onPointerDown={stopDrag}
               onClick={addColumn}
@@ -605,11 +835,12 @@ function TableBlockCanvas({
             >
               <Plus className="size-2.5" />
               Col
-            </button>
+            </button>}
             <button
               type="button"
               onPointerDown={stopDrag}
               onClick={addStarterRow}
+              aria-label="Add table row"
               className="inline-flex items-center gap-0.5 rounded bg-[#f97316]/20 px-1.5 py-0.5 text-[8.5px] font-bold text-[#f97316] hover:bg-[#f97316]/30"
             >
               <Plus className="size-2.5" />
@@ -619,7 +850,7 @@ function TableBlockCanvas({
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-hidden">
+      <div className="ct-report-table-body">
         <table className="ct-report-table">
           <colgroup>
             {columns.map((col) => {
@@ -641,7 +872,7 @@ function TableBlockCanvas({
                         className="ct-inline-input font-bold uppercase"
                       />
                     ) : (
-                      <span className="truncate">{col.title}</span>
+                      <span className="ct-report-value">{col.title}</span>
                     )}
                     {editable && selected && columns.length > 1 && (
                       <button
@@ -686,19 +917,19 @@ function TableBlockCanvas({
                             placeholder="—"
                             className="ct-inline-input text-[9.5px] placeholder:text-[var(--ct-ink-faint)]/60"
                           />
+                        ) : fillIn ? (
+                          <ReportValueInput label={`${col.title}, row ${rowIdx + 1}`} value={row[col.key] ?? ''}
+                            onChange={(text) => updateStarterCell(rowIdx, col.key, text)} />
                         ) : (
-                          <span className="truncate text-[9.5px]">
-                            {row[col.key] || '\u00a0'}
-                          </span>
+                          <span className="ct-report-value">{row[col.key] || '\u00a0'}</span>
                         )}
-                        {editable &&
-                          selected &&
+                        {((editable && selected) || allowRows) &&
                           colIdx === columns.length - 1 && (
                             <button
                               type="button"
                               onPointerDown={stopDrag}
                               onClick={() => removeStarterRow(rowIdx)}
-                              title="Remove starter row"
+                              title="Remove table row"
                               className="shrink-0 rounded p-0.5 text-[var(--ct-ink-faint)] opacity-0 transition-opacity group-hover/row:opacity-100 hover:text-red-400"
                             >
                               <X className="size-2.5" />

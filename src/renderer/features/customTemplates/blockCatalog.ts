@@ -5,6 +5,10 @@ export const BLOCK_CATALOG: { type: BlockType; label: string; description: strin
   { type: 'heading', label: 'Heading', description: 'Section title text' },
   { type: 'paragraph', label: 'Paragraph', description: 'Static descriptive text' },
   { type: 'textField', label: 'Text field', description: 'Single or multi-line fill-in' },
+  { type: 'choice', label: 'Single choice', description: 'One answer from editable options' },
+  { type: 'checkbox', label: 'Checkbox', description: 'Independent square tick box' },
+  { type: 'radio', label: 'Radio button', description: 'Standalone round choice' },
+  { type: 'contactDetails', label: 'Contact details', description: 'Client, owner, and monitoring contacts' },
   { type: 'lines', label: 'Write-on lines', description: 'Ruled lines for handwriting' },
   { type: 'checklist', label: 'Checklist', description: 'Pass / fail line items' },
   { type: 'table', label: 'Table', description: 'Rows and columns grid' },
@@ -24,8 +28,17 @@ export type TemplatePresetId =
   | 'table-equipment'
   | 'table-deficiencies'
   | 'table-blank'
+  | 'table-attendance'
+  | 'table-battery'
+  | 'table-extinguishers'
+  | 'table-emergency-lighting'
   | 'heading-banner'
   | 'field-single'
+  | 'field-date'
+  | 'field-choice'
+  | 'field-checkbox'
+  | 'field-radio'
+  | 'field-contacts'
   | 'field-multiline'
   | 'notes-ruled'
   | 'note-clause'
@@ -71,6 +84,13 @@ export function blockSpanRules(type: BlockType, block?: Block): MinBlockSpan {
     }
     case 'lines':
       return { minColSpan: 16, minRowSpan: 6, defaultColSpan: 48, defaultRowSpan: 10 };
+    case 'choice':
+      return { minColSpan: 14, minRowSpan: 4, defaultColSpan: 24, defaultRowSpan: 4 };
+    case 'checkbox':
+    case 'radio':
+      return { minColSpan: 8, minRowSpan: 3, defaultColSpan: 16, defaultRowSpan: 4 };
+    case 'contactDetails':
+      return { minColSpan: 24, minRowSpan: 8, defaultColSpan: 48, defaultRowSpan: 8 };
     case 'checklist':
       return { minColSpan: 20, minRowSpan: 7, defaultColSpan: 48, defaultRowSpan: 12 };
     case 'table':
@@ -98,6 +118,24 @@ function emptyRowsForColumns(columns: TableColumn[], rowCount: number): {
   });
   const rowHeights = Array.from({ length: rowCount }, () => 28);
   return { rows, rowHeights };
+}
+
+function reportTable(id: TemplatePresetId, label: string, headings: string[]): TemplateElementPreset {
+  return {
+    id,
+    label,
+    category: 'grids',
+    type: 'table',
+    shortHint: headings.join(' · '),
+    defaultColSpan: 48,
+    defaultRowSpan: 14,
+    minColSpan: 20,
+    minRowSpan: 7,
+    build: () => {
+      const columns = headings.map((title, index) => ({ key: `col${index + 1}`, title }));
+      return createBlock('table', { label, config: { columns }, value: emptyRowsForColumns(columns, 4) });
+    },
+  };
 }
 
 export const TEMPLATE_ELEMENT_PRESETS: TemplateElementPreset[] = [
@@ -233,6 +271,10 @@ export const TEMPLATE_ELEMENT_PRESETS: TemplateElementPreset[] = [
         config: { level: 2, text: '1. GENERAL INSPECTION & TESTING' },
       }),
   },
+  reportTable('table-attendance', 'Technician Attendance', ['Technician', 'Date', 'Time In', 'Time Out', 'Notes']),
+  reportTable('table-battery', 'Battery Test Readings', ['Battery ID', 'Rated Voltage', 'Measured Voltage', 'Load Reading', 'Result']),
+  reportTable('table-extinguishers', 'Extinguisher Inspection Log', ['Location', 'Extinguisher ID', 'Type / Size', 'Service Date', 'Result']),
+  reportTable('table-emergency-lighting', 'Emergency Lighting Test Log', ['Location', 'Unit ID', 'Test Duration', 'Result', 'Remarks']),
   {
     id: 'field-single',
     category: 'fields',
@@ -264,6 +306,36 @@ export const TEMPLATE_ELEMENT_PRESETS: TemplateElementPreset[] = [
         label: 'Inspector Comments',
         config: { multiline: true, placeholder: 'Record observations or field notes…' },
       }),
+  },
+  {
+    id: 'field-date', category: 'fields', type: 'textField',
+    label: 'Date Field', shortHint: 'Half-width calendar entry',
+    defaultColSpan: 24, defaultRowSpan: 4, minColSpan: 10, minRowSpan: 4,
+    build: () => createBlock('textField', { label: 'Date', config: { multiline: false, inputType: 'date' } }),
+  },
+  {
+    id: 'field-choice', category: 'fields', type: 'choice',
+    label: 'Single Choice', shortHint: 'Editable Yes / No / N/A options',
+    defaultColSpan: 24, defaultRowSpan: 4, minColSpan: 14, minRowSpan: 4,
+    build: () => createBlock('choice'),
+  },
+  {
+    id: 'field-contacts', category: 'fields', type: 'contactDetails',
+    label: 'Contact Details', shortHint: 'Site, owner, and monitoring contacts',
+    defaultColSpan: 48, defaultRowSpan: 8, minColSpan: 24, minRowSpan: 8,
+    build: () => createBlock('contactDetails'),
+  },
+  {
+    id: 'field-checkbox', category: 'fields', type: 'checkbox',
+    label: 'Checkbox', shortHint: 'Independent square tick box',
+    defaultColSpan: 16, defaultRowSpan: 4, minColSpan: 8, minRowSpan: 3,
+    build: () => createBlock('checkbox'),
+  },
+  {
+    id: 'field-radio', category: 'fields', type: 'radio',
+    label: 'Radio Button', shortHint: 'Round choice with optional group',
+    defaultColSpan: 16, defaultRowSpan: 4, minColSpan: 8, minRowSpan: 3,
+    build: () => createBlock('radio'),
   },
   {
     id: 'notes-ruled',

@@ -503,6 +503,65 @@ tr.ba-row-selected > td {
   transform: scale(0.96);
 }
 
+/* Insert Line picker — theme panels with light see-through (no backdrop blur). */
+.ba-insert-line-popup {
+  border: 1px solid rgb(214 168 140 / 0.7);
+  background: rgb(255 252 248 / 0.92);
+  color: #1c1917;
+}
+
+.ba-insert-line-popup__title {
+  color: #1c1917;
+}
+
+.ba-insert-line-popup__close {
+  color: #78716c;
+}
+
+.ba-insert-line-popup__close:hover {
+  background: rgb(28 25 23 / 0.06);
+  color: #1c1917;
+}
+
+.ba-insert-line-popup__confirm {
+  border: 1px solid rgb(249 115 22 / 0.45);
+  background: rgb(249 115 22 / 0.14);
+  color: #9a3412;
+}
+
+.ba-insert-line-popup__confirm:hover {
+  background: rgb(249 115 22 / 0.22);
+}
+
+[data-theme='dark'] .ba-insert-line-popup {
+  border-color: rgb(120 72 58 / 0.45);
+  background: rgb(72 42 36 / 0.82);
+  color: var(--ba-text-primary);
+}
+
+[data-theme='dark'] .ba-insert-line-popup__title {
+  color: var(--ba-text-primary);
+}
+
+[data-theme='dark'] .ba-insert-line-popup__close {
+  color: var(--ba-text-muted);
+}
+
+[data-theme='dark'] .ba-insert-line-popup__close:hover {
+  background: rgb(255 255 255 / 0.1);
+  color: var(--ba-text-primary);
+}
+
+[data-theme='dark'] .ba-insert-line-popup__confirm {
+  border-color: rgb(249 115 22 / 0.4);
+  background: rgb(249 115 22 / 0.2);
+  color: rgb(254 215 170);
+}
+
+[data-theme='dark'] .ba-insert-line-popup__confirm:hover {
+  background: rgb(249 115 22 / 0.3);
+}
+
 /* Tickbox column header ? click fills / cycles the whole page column. */
 .ba-choice-col-th {
   padding: 0 !important;

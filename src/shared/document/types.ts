@@ -6,6 +6,10 @@ export type BlockType =
   | 'heading'
   | 'paragraph'
   | 'textField'
+  | 'choice'
+  | 'checkbox'
+  | 'radio'
+  | 'contactDetails'
   | 'lines'
   | 'checklist'
   | 'table'
@@ -32,6 +36,22 @@ export interface ChecklistItem {
   id: string;
   label: string;
 }
+
+export interface ChoiceOption {
+  id: string;
+  label: string;
+}
+
+export const REPORT_CONTACT_FIELDS = [
+  { key: 'contactName', label: 'Contact Person' },
+  { key: 'phone', label: 'Contact Phone' },
+  { key: 'ownerManagerName', label: 'Owner / Property Manager' },
+  { key: 'ownerManagerPhone', label: 'Owner Phone' },
+  { key: 'signalReceivingCenterName', label: 'Fire Signal Receiving Centre' },
+  { key: 'signalReceivingCenterPhone', label: 'Receiving Centre Phone' },
+] as const;
+
+export type ReportContactDetails = Partial<Record<(typeof REPORT_CONTACT_FIELDS)[number]['key'], string>>;
 
 export interface DocumentMeta {
   title: string;

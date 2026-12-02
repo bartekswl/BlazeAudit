@@ -32,6 +32,10 @@ function outlineKind(block: Block): OutlineKind {
     case 'table':
       return 'table';
     case 'textField':
+    case 'choice':
+    case 'checkbox':
+    case 'radio':
+    case 'contactDetails':
       return 'field';
     default:
       return 'other';
@@ -52,6 +56,10 @@ function outlineLabel(block: Block): string | null {
     case 'checklist':
     case 'table':
     case 'textField':
+    case 'choice':
+    case 'checkbox':
+    case 'radio':
+    case 'contactDetails':
       return block.label?.trim() || null;
     case 'lines':
       return block.label?.trim() || 'Write-on lines';

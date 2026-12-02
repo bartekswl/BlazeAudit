@@ -21,6 +21,10 @@ Return **one JSON object** that matches the BlazeAudit document model:
 | heading | section title (\`config.level\` 1–3, \`config.text\`) |
 | paragraph | static text (\`config.text\`) |
 | textField | fill-in field (\`config.multiline\`, \`config.placeholder\`) |
+| choice | headings in \`config.options[]\` with unique \`id\` and \`label\`, optional \`config.rowIds[]\`, and \`value\` mapping each answered row ID to an option ID |
+| checkbox | independent square mark, boolean \`value\` |
+| radio | round mark, boolean \`value\`, and optional \`config.group\` shared by mutually exclusive marks |
+| contactDetails | report contact fields with optional stored overrides |
 | lines | ruled write-on lines (\`config.count\`) |
 | checklist | pass/fail items (\`config.items[]\` with \`id\`, \`label\`) |
 | table | data grid (\`config.columns[]\` with \`key\`, \`title\`, \`width\`; \`value.rows[]\`, \`value.rowHeights[]\`; \`config.layoutLocked\`) |

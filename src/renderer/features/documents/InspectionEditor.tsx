@@ -4,9 +4,9 @@ import { Copy, FileDown, Undo2, Users } from 'lucide-react';
 
 import { CADENCE_PRESETS, cadenceLabel, type CadencePreset } from '../../../shared/cadence';
 
-import type { Block, BlockPath, Document } from '../../../shared/document';
+import type { Block, BlockPath, Document, DocumentContext } from '../../../shared/document';
 
-import { setBlockValue } from '../../../shared/document';
+import { setBlockValue, updateBlock } from '../../../shared/document';
 
 import type { Inspection, InspectionStatus } from '../../../shared/inspection';
 import { formatDateTimeCompact } from '../../../shared/dates';
@@ -21,6 +21,8 @@ import { useDocumentAutosave } from './useDocumentAutosave';
 import { useDocumentUndoHotkey, useDocumentUndoStack } from './useDocumentUndoStack';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LoadingOverlay, PdfExportOverlay } from '../../components/LoadingOverlay';
+import { CustomReportEditor } from '../customTemplates/CustomReportPages';
+import { computePageGeometry, getPageOrientation, growReportBlock, hasCustomReportGrid } from '../customTemplates/pageModel';
 
 const compactInputCls =
   'w-full min-w-0 rounded border border-white/10 bg-neutral-950 px-2 py-1 text-xs text-neutral-100 outline-none focus:border-flame-500';
@@ -114,6 +116,20 @@ function BlockInspectionEditorInner({
   );
 
   const [document, setDocument] = useState<Document>(blockDocument);
+  const [context, setContext] = useState<DocumentContext | null>(null);
+  const hasGrid = hasCustomReportGrid(document);
+
+  useEffect(() => {
+    if (!hasGrid) return;
+    let active = true;
+    void window.blazeaudit.inspections.resolveContext(inspection.id).then(
+      (next) => { if (active) setContext(next); },
+      (reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : 'Could not load report details.');
+      },
+    );
+    return () => { active = false; };
+  }, [hasGrid, inspection.id, inspection.clientId]);
 
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
 
@@ -432,6 +448,27 @@ function BlockInspectionEditorInner({
 
   }, [markDirty, recordUndo]);
 
+  const handlePatchReportBlock = useCallback((path: BlockPath, updater: (block: Block) => Block) => {
+    const pages = snapshotRef.current.document.blocks;
+    const page = pages[path[0]];
+    const block = page?.children?.[path[1]];
+    if (!page || !block) return;
+    const geometry = computePageGeometry(getPageOrientation(page));
+    const next = growReportBlock(block, updater(block), page.children ?? [], geometry);
+    if (!next) {
+      setError('This table has no room for another row on the page.');
+      return;
+    }
+    recordUndo(`block:${path.join('.')}`);
+    setDocument((previous) => ({
+      ...previous,
+      blocks: next.config === block.config
+        ? setBlockValue(previous.blocks, path, next.value)
+        : updateBlock(previous.blocks, path, next),
+    }));
+    markDirty();
+  }, [markDirty, recordUndo]);
+
 
 
   useRegisterDocumentOutline(document.blocks);
@@ -477,9 +514,20 @@ function BlockInspectionEditorInner({
     });
 
     try {
+      if (!await save() || pdfExportRunRef.current !== runId) return;
+      const payload = buildPayload();
+      let html: string | undefined;
+      if (hasCustomReportGrid(payload.document)) {
+        const [{ buildCustomReportPrintHtml }, reportContext] = await Promise.all([
+          import('../customTemplates/buildCustomReportPrintHtml'),
+          window.blazeaudit.inspections.resolveContext(inspection.id),
+        ]);
+        html = await buildCustomReportPrintHtml(payload.document, reportContext);
+      }
+      if (pdfExportRunRef.current !== runId) return;
       const result = await window.blazeaudit.inspections.exportPdf(
         inspection.id,
-        undefined,
+        html,
         targetPath,
       );
       if (pdfExportRunRef.current !== runId) return;
@@ -643,7 +691,7 @@ function BlockInspectionEditorInner({
 
             type="button"
 
-            disabled={exportingPdf}
+            disabled={exportingPdf || saveState === 'saving'}
 
             onClick={() => void exportPdf()}
 
@@ -885,20 +933,19 @@ function BlockInspectionEditorInner({
 
 
 
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto pr-1">
-
-        <BlockFillIn
-
-          blocks={document.blocks}
-
-          onValueChange={handleValueChange}
-
-          onPatchBlocks={handlePatchBlocks}
-
-          canEditStructure={status === 'draft'}
-
-        />
-
+      <div className="min-h-0 min-w-0 flex-1 overflow-auto pr-1">
+        {hasGrid ? (
+          <CustomReportEditor
+            document={document}
+            title={title}
+            allowRows={status === 'draft'}
+            context={context && { ...context, inspection: { ...context.inspection, inspectedAt: inspectedAt || null } }}
+            onPatchBlock={handlePatchReportBlock}
+          />
+        ) : (
+          <BlockFillIn blocks={document.blocks} onValueChange={handleValueChange}
+            onPatchBlocks={handlePatchBlocks} canEditStructure={status === 'draft'} />
+        )}
       </div>
 
     </div>

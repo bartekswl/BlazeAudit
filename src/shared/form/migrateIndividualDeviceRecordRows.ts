@@ -102,6 +102,14 @@ export function migrateFormInspectionIdrRowGaps(
 ): FormInspectionDocument {
   const idrIndices = getIndividualDeviceRecordPageIndices(document.form);
   if (idrIndices.length === 0) return document;
+  // A scan explicitly addresses physical sheets and rows. Packing any page in
+  // this group would change those addresses when the report is reopened.
+  if (idrIndices.some((index) => {
+    const id = getIndividualDeviceRecordElementId(document.form.pages[index]);
+    const raw = id && document.values[id];
+    return raw && typeof raw === 'object' &&
+      (raw as { preserveScannedRowPositions?: boolean }).preserveScannedRowPositions === true;
+  })) return document;
 
   const pageSnapshots = idrIndices.map((pageIndex) => {
     const page = document.form.pages[pageIndex]!;

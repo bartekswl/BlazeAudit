@@ -2,7 +2,6 @@ import { memo, useCallback, useMemo, useRef } from 'react';
 import type { DocumentContext } from '../../../shared/document';
 import {
   FORM_FOOTER_HEIGHT_PERCENT,
-  FORM_REPORT_DISCLAIMER,
   formSectionAnchorId,
   formSectionHeading,
   pageBodyPercent,
@@ -14,6 +13,7 @@ import {
 import { pageElementIds, pageValuesChanged } from '../../../shared/form/pageElementIds';
 import type { FormExtraPageControls } from '../../../shared/form/formExtraPages';
 import { cn } from '../../lib/cn';
+import { FormPageFooter } from './FormPageFooter';
 import { FormPageMetaHeader } from './FormPageMetaHeader';
 import { FormPageHeaderBranding } from './FormPageHeaderBranding';
 import { FormElementView } from './FormElementView';
@@ -452,15 +452,11 @@ function FormPageCanvasInner({
         </div>
       </div>
 
-      <footer
-        className="form-page-footer"
-        style={fixedPageLayout ? { height: `${FORM_FOOTER_HEIGHT_PERCENT}%` } : undefined}
-      >
-        <div className="form-page-footer-count">
-          Page {pageIndex + 1} of {totalPages}
-        </div>
-        <p className="form-page-footer-disclaimer">{FORM_REPORT_DISCLAIMER}</p>
-      </footer>
+      <FormPageFooter
+        pageIndex={pageIndex}
+        totalPages={totalPages}
+        height={fixedPageLayout ? `${FORM_FOOTER_HEIGHT_PERCENT}%` : undefined}
+      />
     </div>
   );
 }

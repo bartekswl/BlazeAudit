@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | **Status** | Living snapshot — update as the project evolves |
-| **Last updated** | 2026-12-02 (Read Content scanner removed) |
+| **Last updated** | 2026-12-02 (custom form controls and choice fields) |
 | **HEAD** | `main` (`github.com/bartekswl/BlazeAudit`) |
 | **Schema** | SQLite `user_version` **13** (`LATEST_SCHEMA_VERSION`) |
 | **Current focus** | ULC S536 form polish + Phase 7 on-demand backups |
@@ -62,7 +62,9 @@ Do not bump Electron without a matching ABI prebuild.
   activation keys; key X + DPAPI; SQLCipher; fail-open monthly check (stub client
   until Phase 8).
 - **Document models** (ADR-0003 + form track):
-  - **Custom templates:** JSON **block trees** (`src/shared/document/`).
+  - **Custom templates:** JSON **block trees** (`src/shared/document/`). Saved
+    page grids drive the template preview, fill-in editor, and PDF. See the
+    [custom report layout decision](adr/0004-custom-report-page-layout.md).
   - **Built-in forms:** page/section/element model (`src/shared/form/`) — ULC S536.
     Template viewer, inspection editor, and PDF share one React path
     (`FormPageCanvas` → `FormElementView`). See
@@ -132,6 +134,17 @@ Controls on `FormPageCanvas` (`pageExtraControls`); add/remove in document edito
 - Import helper: `scripts/import-idr.mjs` (app must be stopped).
 
 ### Other recent modules
+
+- **Custom form editor** — template preview, inspection, and PDF use the same
+  A4 grid, report headers, framed panels, and page footer. Drag/drop, resizing,
+  and page orientation changes check available space. Custom inspection PDF
+  export saves current edits and preserves mixed portrait and landscape pages.
+  Every custom page includes the building name, address, date, and city.
+  Choice grids support multiple rows with shared options and save row and
+  option IDs. The palette includes standalone checkbox and radio blocks, date
+  fields with calendar selection, contact details, and report-specific tables.
+  Blocks support configurable background and text colors. The empty-page
+  starter panel can be dismissed for each page while editing.
 
 - **Calendar** — month/year grids with day schedule tasks (`features/calendar/`,
   schema v13 `calendar_tasks`: add/edit/remove with optional times; day markers).

@@ -36,17 +36,17 @@ export function InsertLinePopup({
       data-ba-insert-line-popup=""
       role="dialog"
       aria-label="Insert rows below"
-      className="fixed z-[80] w-[15.5rem] rounded-lg border border-[rgb(120_72_58_/_0.45)] bg-[rgb(72_42_36_/_0.78)] p-3 shadow-xl backdrop-blur-sm"
+      className="ba-insert-line-popup fixed z-[80] w-[15.5rem] rounded-lg p-3 shadow-xl"
       style={{ top, left }}
     >
       <div className="mb-2 flex items-start justify-between gap-2">
-        <p className="text-[12px] font-medium leading-4 text-[var(--ba-text-primary)]">
+        <p className="ba-insert-line-popup__title text-[12px] font-medium leading-4">
           How many rows to add below?
         </p>
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex size-5 shrink-0 items-center justify-center rounded text-[var(--ba-text-muted)] hover:bg-white/10 hover:text-[var(--ba-text-primary)]"
+          className="ba-insert-line-popup__close inline-flex size-5 shrink-0 items-center justify-center rounded"
           aria-label="Close"
         >
           <X className="size-3.5" />
@@ -59,7 +59,7 @@ export function InsertLinePopup({
         id={selectId}
         value={count}
         onChange={(e) => setCount(Number(e.target.value))}
-        className="ba-input ba-input--compact mb-2 w-full !text-[12px]"
+        className="ba-input ba-input--compact ba-insert-line-popup__select mb-2 w-full !text-[12px]"
       >
         {COUNT_OPTIONS.map((n) => (
           <option key={n} value={n}>
@@ -69,7 +69,7 @@ export function InsertLinePopup({
       </select>
       <button
         type="button"
-        className="inline-flex h-7 w-full items-center justify-center rounded-md border border-flame-500/40 bg-flame-500/20 text-[12px] font-medium text-flame-200 hover:bg-flame-500/30"
+        className="ba-insert-line-popup__confirm inline-flex h-7 w-full items-center justify-center rounded-md text-[12px] font-medium"
         onClick={() => onConfirm(count)}
       >
         Insert {count} {count === 1 ? 'row' : 'rows'}

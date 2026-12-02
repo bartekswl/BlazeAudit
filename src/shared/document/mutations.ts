@@ -1,4 +1,5 @@
 import { createBlock, newBlockId } from './factory';
+import { radioGroup } from './choiceAnswers';
 import {
   clampTableColWidth,
   clampTableRowHeight,
@@ -329,7 +330,25 @@ export function setBlockValue(blocks: Block[], path: BlockPath, value: unknown):
   }
 
   const [next, changed] = updateAt(blocks, 0);
-  return changed ? next : blocks;
+  if (!changed) return blocks;
+  const selected = value === true ? getBlockAt(next, path) : null;
+  const group = selected?.type === 'radio' ? radioGroup(selected) : '';
+  if (!group || !selected) return next;
+
+  function clearOtherOptions(items: Block[]): Block[] {
+    let result: Block[] | undefined;
+    items.forEach((block, index) => {
+      const children = block.children && clearOtherOptions(block.children);
+      const mark = block.id !== selected!.id && block.type === 'radio' && radioGroup(block) === group
+        ? false : block.value;
+      if (mark === block.value && children === block.children) return;
+      result ??= items.slice();
+      result[index] = { ...block, value: mark, children };
+    });
+    return result ?? items;
+  }
+
+  return clearOtherOptions(next);
 }
 
 export function adjustLinesCount(blocks: Block[], path: BlockPath, delta: number): Block[] {

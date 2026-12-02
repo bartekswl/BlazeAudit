@@ -77,14 +77,18 @@ export function InspectionDateField({
   disabled,
   compact,
   className,
+  ariaLabel,
+  dateBounds,
 }: {
   value: string;
   onChange: (iso: string) => void;
   disabled?: boolean;
   compact?: boolean;
   className?: string;
+  ariaLabel?: string;
+  dateBounds?: { min: string; max: string };
 }) {
-  const { min, max } = inspectionDateBounds();
+  const { min, max } = dateBounds ?? inspectionDateBounds();
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [popupPos, setPopupPos] = useState<PopupPosition | null>(null);
@@ -147,7 +151,9 @@ export function InspectionDateField({
   const canNext = viewMonth.getTime() < viewMaxMonth.getTime();
 
   const pick = (iso: string) => {
-    const validation = validateInspectionDate(iso);
+    const validation = dateBounds
+      ? (isoDateInRange(iso, min, max) ? null : 'Select a date within the allowed range.')
+      : validateInspectionDate(iso);
     if (validation) {
       setError(validation);
       return;
@@ -163,6 +169,8 @@ export function InspectionDateField({
           <div
             ref={popupRef}
             className="rounded-xl border border-white/10 bg-neutral-950 p-3 shadow-2xl"
+            role={open && ariaLabel ? 'dialog' : undefined}
+            aria-label={ariaLabel ? `${ariaLabel} calendar` : undefined}
             style={{
               position: 'fixed',
               top: popupPos.top,
@@ -211,6 +219,7 @@ export function InspectionDateField({
                     key={`${cell.iso}-${cell.inMonth ? 'in' : 'out'}`}
                     type="button"
                     disabled={!enabled}
+                    aria-label={ariaLabel && enabled ? cell.iso : undefined}
                     onClick={() => pick(cell.iso)}
                     className={cn(
                       'rounded-md py-1.5 text-xs transition-colors',
@@ -246,6 +255,8 @@ export function InspectionDateField({
         ref={triggerRef}
         type="button"
         disabled={disabled}
+        aria-label={ariaLabel}
+        aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
         className={cn(
           inputCls,

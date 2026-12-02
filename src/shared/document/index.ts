@@ -1,4 +1,5 @@
 export * from './types';
+export * from './choiceAnswers';
 export * from './tableLayout';
 export * from './factory';
 export * from './mutations';

@@ -1,9 +1,8 @@
-import { createBlock, newBlockId, readTableValue } from '../../../shared/document';
+import { choiceRowIds, createBlock, newBlockId, readTableValue } from '../../../shared/document';
 import type { Block, ChecklistItem, Document } from '../../../shared/document';
 import { blockSpanRules, TEMPLATE_ELEMENT_PRESETS, type TemplatePresetId } from './blockCatalog';
 
 export type PageOrientation = 'portrait' | 'landscape';
-export type CoverHeaderMode = 'full' | 'compact';
 
 export interface GridBox {
   col: number;
@@ -37,14 +36,9 @@ export const PX_TO_MM = 25.4 / 96;
 const PORTRAIT_TOTAL_BODY_ROWS = 70; // 70 * 14 = 980px
 const LANDSCAPE_TOTAL_BODY_ROWS = 48; // 48 * 14 = 672px
 
-export function computePageGeometry(
-  orientation: PageOrientation,
-  pageIndex: number,
-  coverHeaderMode: CoverHeaderMode,
-): PageGeometry {
+export function computePageGeometry(orientation: PageOrientation): PageGeometry {
+  const headerRows = 3;
   if (orientation === 'landscape') {
-    const headerRows =
-      pageIndex === 0 ? (coverHeaderMode === 'full' ? 12 : 4) : 3;
     const gridCols = 72; // 72 * 14 = 1008px
     const gridRows = LANDSCAPE_TOTAL_BODY_ROWS - headerRows;
     return {
@@ -65,8 +59,6 @@ export function computePageGeometry(
     };
   }
 
-  const headerRows =
-    pageIndex === 0 ? (coverHeaderMode === 'full' ? 14 : 5) : 3;
   const gridCols = 48; // 48 * 14 = 672px
   const gridRows = PORTRAIT_TOTAL_BODY_ROWS - headerRows;
   return {
@@ -95,12 +87,26 @@ export function getPageOrientation(pageBlock: Block): PageOrientation {
   return pageBlock.config.pageOrientation === 'landscape' ? 'landscape' : 'portrait';
 }
 
-export function getCoverHeaderMode(pageOneBlock: Block | undefined): CoverHeaderMode {
-  return pageOneBlock?.config.coverHeaderMode === 'compact' ? 'compact' : 'full';
-}
 
 export function isPageSectionBlock(block: Block): boolean {
   return block.type === 'section' && Boolean(block.config.isPage);
+}
+
+export function hasCustomReportGrid(document: Document): boolean {
+  return document.blocks.length > 0 && document.blocks.every((page) =>
+    isPageSectionBlock(page) && Array.isArray(page.children) && page.children.every((block) =>
+      block.type !== 'section' && typeof block.config.gridLayout === 'object' && block.config.gridLayout !== null,
+    ),
+  );
+}
+
+export function gridBoxStyle(box: GridBox) {
+  return {
+    left: box.col * GRID_CELL_PX,
+    top: box.row * GRID_CELL_PX,
+    width: box.colSpan * GRID_CELL_PX,
+    height: box.rowSpan * GRID_CELL_PX,
+  };
 }
 
 export function readGridBox(block: Block, geometry: PageGeometry): GridBox {
@@ -156,9 +162,9 @@ export function writeGridBox(block: Block, box: GridBox): Block {
 export function clampGridBox(box: GridBox, block: Block, geometry: PageGeometry): GridBox {
   const rules = blockSpanRules(block.type, block);
   const minCols = Math.min(rules.minColSpan, geometry.gridCols);
-  const minRows = Math.min(rules.minRowSpan, geometry.gridRows);
-
   const colSpan = Math.max(minCols, Math.min(geometry.gridCols, Math.round(box.colSpan)));
+  const minimumRows = block.type === 'choice' ? requiredRowSpan(block) : rules.minRowSpan;
+  const minRows = Math.min(minimumRows, geometry.gridRows);
   const rowSpan = Math.max(minRows, Math.min(geometry.gridRows, Math.round(box.rowSpan)));
   const col = Math.max(0, Math.min(geometry.gridCols - colSpan, Math.round(box.col)));
   const row = Math.max(0, Math.min(geometry.gridRows - rowSpan, Math.round(box.row)));
@@ -187,28 +193,39 @@ export function findOpenGridSpot(
   colSpan: number,
   rowSpan: number,
   geometry: PageGeometry,
+  near?: { col: number; row: number },
 ): { col: number; row: number } | null {
   const w = Math.min(colSpan, geometry.gridCols);
   const h = Math.min(rowSpan, geometry.gridRows);
   if (h > geometry.gridRows || w > geometry.gridCols) return null;
 
+  let best: { col: number; row: number } | null = null;
+  let distance = Infinity;
   for (let row = 0; row <= geometry.gridRows - h; row++) {
     for (let col = 0; col <= geometry.gridCols - w; col++) {
       const candidate: GridBox = { col, row, colSpan: w, rowSpan: h };
       const collides = occupied.some((existing) => boxesOverlap(candidate, existing));
       if (!collides) {
-        return { col, row };
+        if (!near) return { col, row };
+        const candidateDistance = Math.abs(row - near.row) + Math.abs(col - near.col);
+        if (candidateDistance < distance) {
+          best = { col, row };
+          distance = candidateDistance;
+        }
       }
     }
   }
-  return null;
+  return best;
 }
 
-export function idealRowSpanForBlock(block: Block, geometry: PageGeometry): number {
+function requiredRowSpan(block: Block): number {
   const rules = blockSpanRules(block.type, block);
   let target = rules.defaultRowSpan;
 
   switch (block.type) {
+    case 'choice': {
+      return Math.max(rules.minRowSpan, Math.ceil((34 + choiceRowIds(block).length * 20) / GRID_CELL_PX));
+    }
     case 'checklist': {
       const items = (block.config.items as ChecklistItem[] | undefined) ?? [];
       // Title + table header (~4 rows) + ~2 rows per item + 1 footer padding
@@ -230,7 +247,26 @@ export function idealRowSpanForBlock(block: Block, geometry: PageGeometry): numb
       break;
   }
 
-  return Math.min(geometry.gridRows, Math.max(rules.minRowSpan, target));
+  return Math.max(rules.minRowSpan, target);
+}
+
+export function idealRowSpanForBlock(block: Block, geometry: PageGeometry): number {
+  return Math.min(geometry.gridRows, requiredRowSpan(block));
+}
+
+/** Keep growing tables and checklists within their page and clear of their neighbors. */
+export function growReportBlock(current: Block, next: Block, siblings: Block[], geometry: PageGeometry, relocate = false): Block | null {
+  const box = readGridBox(current, geometry);
+  const nextHeight = requiredRowSpan(next);
+  if (nextHeight <= box.rowSpan || nextHeight <= requiredRowSpan(current)) return next;
+  if (box.locked || nextHeight > geometry.gridRows) return null;
+  const expanded = { ...box, rowSpan: nextHeight };
+  const occupied = siblings.filter((sibling) => sibling.id !== current.id).map((sibling) => readGridBox(sibling, geometry));
+  if (box.row + nextHeight <= geometry.gridRows && !occupied.some((sibling) => boxesOverlap(expanded, sibling))) {
+    return writeGridBox(next, expanded);
+  }
+  const spot = relocate && findOpenGridSpot(occupied, box.colSpan, nextHeight, geometry, box);
+  return spot ? writeGridBox(next, { ...expanded, ...spot }) : null;
 }
 
 export function sortChildrenReadingOrder(children: Block[], geometry: PageGeometry): Block[] {
@@ -241,6 +277,31 @@ export function sortChildrenReadingOrder(children: Block[], geometry: PageGeomet
     if (boxA.col !== boxB.col) return boxA.col - boxB.col;
     return 0;
   });
+}
+
+export function reflowPageBlocks(children: Block[], from: PageGeometry, to: PageGeometry): Block[] | null {
+  if (from.gridCols === to.gridCols && from.gridRows === to.gridRows) return children;
+  const ordered = children.map((block) => ({ block, box: readGridBox(block, from) }))
+    .sort((a, b) => Number(Boolean(b.box.locked)) - Number(Boolean(a.box.locked)));
+  const occupied: GridBox[] = [];
+  const placed: Block[] = [];
+
+  for (const { block, box } of ordered) {
+    if (box.rowSpan > to.gridRows) return null;
+    const candidate = clampGridBox({
+      ...box,
+      colSpan: box.colSpan === from.gridCols ? to.gridCols : box.colSpan,
+    }, block, to);
+    const spot = occupied.some((other) => boxesOverlap(candidate, other))
+      ? !box.locked && findOpenGridSpot(occupied, candidate.colSpan, candidate.rowSpan, to)
+      : candidate;
+    if (!spot) return null;
+    const next = { ...candidate, col: spot.col, row: spot.row };
+    occupied.push(next);
+    placed.push(writeGridBox(block, next));
+  }
+
+  return sortChildrenReadingOrder(placed, to);
 }
 
 export function createPageSectionBlock(
@@ -257,7 +318,6 @@ export function createPageSectionBlock(
       optional: false,
       isPage: true,
       pageOrientation: orientation,
-      ...(pageNumber === 1 ? { coverHeaderMode: 'full' } : {}),
       ...extraConfig,
     },
     children,
@@ -300,10 +360,9 @@ export function ensurePagedDocument(doc: Document): Document {
   );
 
   if (allAlreadyPages) {
-    const coverMode = getCoverHeaderMode(doc.blocks[0]);
     const normalizedPages = doc.blocks.map((page, pageIdx) => {
       const orientation = getPageOrientation(page);
-      const geometry = computePageGeometry(orientation, pageIdx, coverMode);
+      const geometry = computePageGeometry(orientation);
       const children = (page.children ?? []).map((child) => {
         const clamped = readGridBox(child, geometry);
         return writeGridBox(child, clamped);
@@ -331,7 +390,6 @@ export function ensurePagedDocument(doc: Document): Document {
         leafBlocks,
         orientation,
         pageIdx,
-        'full',
         rootBlock.label || `Page ${pageIdx + 1}`,
       );
       pages.push(...packed);
@@ -342,7 +400,7 @@ export function ensurePagedDocument(doc: Document): Document {
 
   if (flatQueue.length > 0) {
     const startIdx = pages.length;
-    pages.push(...packBlocksIntoPages(flatQueue, 'portrait', startIdx, 'full'));
+    pages.push(...packBlocksIntoPages(flatQueue, 'portrait', startIdx));
   }
 
   if (pages.length === 0) {
@@ -359,12 +417,11 @@ function packBlocksIntoPages(
   items: Block[],
   orientation: PageOrientation,
   startPageIndex: number,
-  coverMode: CoverHeaderMode,
   firstPageTitle?: string,
 ): Block[] {
   const result: Block[] = [];
   let currentIndex = startPageIndex;
-  let geometry = computePageGeometry(orientation, currentIndex, coverMode);
+  const geometry = computePageGeometry(orientation);
   let currentChildren: Block[] = [];
   let occupied: GridBox[] = [];
 
@@ -386,14 +443,12 @@ function packBlocksIntoPages(
           currentIndex + 1,
           orientation,
           sortChildrenReadingOrder(currentChildren, geometry),
-          currentIndex === 0 ? { coverHeaderMode: coverMode } : undefined,
         ),
       );
       if (result.length === 1 && firstPageTitle) {
         result[0] = { ...result[0], label: firstPageTitle };
       }
       currentIndex += 1;
-      geometry = computePageGeometry(orientation, currentIndex, coverMode);
       currentChildren = [];
       occupied = [];
       spot = findOpenGridSpot(occupied, Math.min(colSpan, geometry.gridCols), Math.min(rowSpan, geometry.gridRows), geometry);
@@ -419,7 +474,6 @@ function packBlocksIntoPages(
       currentIndex + 1,
       orientation,
       sortChildrenReadingOrder(currentChildren, geometry),
-      currentIndex === 0 ? { coverHeaderMode: coverMode } : undefined,
     );
     result.push(result.length === 0 && firstPageTitle ? { ...page, label: firstPageTitle } : page);
   }
@@ -438,9 +492,9 @@ export function relabelDefaultPages(pages: Block[]): Block[] {
 }
 
 /** Re-pack unlocked blocks neatly from top to bottom on a single page without exceeding A4 bounds. */
-export function autoPackPageBlocks(pageBlock: Block, pageIndex: number, coverMode: CoverHeaderMode): Block {
+export function autoPackPageBlocks(pageBlock: Block): Block {
   const orientation = getPageOrientation(pageBlock);
-  const geometry = computePageGeometry(orientation, pageIndex, coverMode);
+  const geometry = computePageGeometry(orientation);
   const ordered = sortChildrenReadingOrder(pageBlock.children ?? [], geometry);
 
   const lockedItems = ordered.filter((b) => readGridBox(b, geometry).locked);
@@ -452,11 +506,12 @@ export function autoPackPageBlocks(pageBlock: Block, pageIndex: number, coverMod
   for (const item of unlockedItems) {
     const current = readGridBox(item, geometry);
     const spot = findOpenGridSpot(occupied, current.colSpan, current.rowSpan, geometry);
+    if (!spot) return pageBlock;
     const nextBox = clampGridBox(
       {
         ...current,
-        col: spot ? spot.col : current.col,
-        row: spot ? spot.row : current.row,
+        col: spot.col,
+        row: spot.row,
       },
       item,
       geometry,
@@ -495,10 +550,9 @@ export function insertPresetIntoPages(
   }
 
   const safeIndex = Math.max(0, Math.min(pages.length - 1, targetPageIndex));
-  const coverMode = getCoverHeaderMode(pages[0]);
   const targetPage = pages[safeIndex];
   const orientation = getPageOrientation(targetPage);
-  const geometry = computePageGeometry(orientation, safeIndex, coverMode);
+  const geometry = computePageGeometry(orientation);
 
   const rawBlock = preset.build();
   // Scale full-width portrait defaults (48) to full-width landscape (72) automatically
@@ -508,8 +562,7 @@ export function insertPresetIntoPages(
 
   const existingBoxes = (targetPage.children ?? []).map((child) => readGridBox(child, geometry));
 
-  if (preferredSpot) {
-    const clamped = clampGridBox(
+  const preferredBox = preferredSpot && clampGridBox(
       {
         col: preferredSpot.col,
         row: preferredSpot.row,
@@ -519,25 +572,10 @@ export function insertPresetIntoPages(
       },
       rawBlock,
       geometry,
-    );
-    const nextBlock = writeGridBox(rawBlock, clamped);
-    const nextPages = pages.map((page, idx) =>
-      idx === safeIndex
-        ? {
-            ...page,
-            children: sortChildrenReadingOrder([...(page.children ?? []), nextBlock], geometry),
-          }
-        : page,
-    );
-    return {
-      pages: nextPages,
-      targetPageIndex: safeIndex,
-      insertedBlockId: nextBlock.id,
-      createdNewPage: false,
-    };
-  }
-
-  const openSpot = findOpenGridSpot(existingBoxes, desiredColSpan, desiredRowSpan, geometry);
+  );
+  const openSpot = preferredBox && !existingBoxes.some((existing) => boxesOverlap(preferredBox, existing))
+    ? preferredBox
+    : findOpenGridSpot(existingBoxes, desiredColSpan, desiredRowSpan, geometry);
   if (openSpot) {
     const box = clampGridBox(
       {
@@ -569,7 +607,7 @@ export function insertPresetIntoPages(
 
   // Current A4 page is full — place onto a new A4 page right after `safeIndex`
   const newPageIndex = safeIndex + 1;
-  const newGeometry = computePageGeometry(orientation, newPageIndex, coverMode);
+  const newGeometry = geometry;
   const newColSpan =
     preset.defaultColSpan >= 48
       ? newGeometry.gridCols

@@ -160,7 +160,7 @@ export function applyAffirmationDefaults(
         changed = true;
       }
     }
-    if (!next[technician].inspectorId && preferMatch) {
+    if (!next[technician].inspectorId && !next[technician].name.trim() && preferMatch) {
       next = setAffirmationInspector(next, technician, preferMatch);
       changed = true;
     }

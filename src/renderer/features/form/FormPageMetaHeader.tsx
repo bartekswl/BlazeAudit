@@ -15,17 +15,20 @@ function metaValueClass(value: string): string {
 export function FormPageMetaHeader({
   context,
   template,
+  reportTitle,
   branded = false,
   enlargeValues = false,
 }: {
   context?: DocumentContext | null;
   template?: Pick<BuiltinTemplate, 'code' | 'title' | 'name'>;
+  reportTitle?: string;
   branded?: boolean;
   /** ULC 536 pages 2+: slightly larger value text (table flex is always on for meta headers). */
   enlargeValues?: boolean;
 }) {
   const meta = resolveFormPageMetaHeader(context ?? null);
   const codeName =
+    reportTitle ||
     meta.codeName ||
     [template?.code, template?.title].filter(Boolean).join(' - ') ||
     '';

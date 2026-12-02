@@ -1,10 +1,14 @@
-import { DOCUMENT_SCHEMA_VERSION } from './types';
+import { DOCUMENT_SCHEMA_VERSION, REPORT_CONTACT_FIELDS } from './types';
 import type { BlockType, Document, TemplateExportPayload } from './types';
 
 const BLOCK_TYPES: BlockType[] = [
   'heading',
   'paragraph',
   'textField',
+  'choice',
+  'checkbox',
+  'radio',
+  'contactDetails',
   'lines',
   'checklist',
   'table',
@@ -37,6 +41,7 @@ function validateBlock(block: unknown, path: string, errors: string[]): void {
   }
   if (!isRecord(block.config)) {
     errors.push(`${path}.config: expected an object.`);
+    return;
   }
 
   const type = block.type as BlockType;
@@ -59,6 +64,52 @@ function validateBlock(block: unknown, path: string, errors: string[]): void {
     case 'lines':
       if (typeof config.count !== 'number' || config.count < 1) {
         errors.push(`${path}.config.count: required positive number.`);
+      }
+      break;
+    case 'choice': {
+      const options = config.options;
+      const ids = new Set<string>();
+      if (!Array.isArray(options) || options.length < 2) {
+        errors.push(`${path}.config.options: at least two choices are required.`);
+      } else {
+        options.forEach((option, i) => {
+          if (!isRecord(option) || typeof option.id !== 'string' || !option.id.trim() ||
+              ids.has(option.id) || typeof option.label !== 'string' || !option.label.trim()) {
+            errors.push(`${path}.config.options[${i}]: expected a unique ID and a label.`);
+          } else {
+            ids.add(option.id);
+          }
+        });
+      }
+      const rows = config.rowIds;
+      if (rows !== undefined && (!Array.isArray(rows) || rows.length === 0 ||
+          rows.some((id) => typeof id !== 'string' || !id.trim()) || new Set(rows).size !== rows.length)) {
+        errors.push(`${path}.config.rowIds: expected unique row IDs.`);
+      }
+      const rowIds = Array.isArray(rows) ? rows : [block.id];
+      const selection = block.value;
+      if (selection != null && (typeof selection === 'string'
+        ? !ids.has(selection) || rowIds.length !== 1
+        : !isRecord(selection) || Object.entries(selection).some(([rowId, optionId]) =>
+          !rowIds.includes(rowId) || typeof optionId !== 'string' || !ids.has(optionId)))) {
+        errors.push(`${path}.value: expected saved row and choice IDs.`);
+      }
+      break;
+    }
+    case 'radio':
+    case 'checkbox':
+      if (type === 'radio' && config.group !== undefined && typeof config.group !== 'string') {
+        errors.push(`${path}.config.group: expected a group name.`);
+      }
+      if (block.value != null && typeof block.value !== 'boolean') {
+        errors.push(`${path}.value: expected a boolean or null.`);
+      }
+      break;
+    case 'contactDetails':
+      if (block.value != null && (!isRecord(block.value) ||
+          Object.entries(block.value).some(([key, value]) =>
+            typeof value !== 'string' || !REPORT_CONTACT_FIELDS.some((field) => field.key === key)))) {
+        errors.push(`${path}.value: expected report contact fields.`);
       }
       break;
     case 'checklist': {

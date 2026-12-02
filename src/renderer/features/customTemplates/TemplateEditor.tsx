@@ -14,10 +14,12 @@ import {
 } from 'lucide-react';
 import {
   emptyDocument,
+  choiceAnswers,
+  choiceRowIds,
   newBlockId,
   scrollToDocumentBlock,
 } from '../../../shared/document';
-import type { Block, ChecklistItem, Document, Template } from '../../../shared/document';
+import type { Block, ChecklistItem, ChoiceOption, Document, Template } from '../../../shared/document';
 import { cn } from '../../lib/cn';
 import { useRegisterDocumentOutline } from '../documents/DocumentOutlineContext';
 import { A4TemplateCanvas } from './A4TemplateCanvas';
@@ -32,11 +34,11 @@ import {
   createPageSectionBlock,
   ensurePagedDocument,
   findOpenGridSpot,
-  getCoverHeaderMode,
   getPageOrientation,
-  idealRowSpanForBlock,
+  growReportBlock,
   insertPresetIntoPages,
   readGridBox,
+  reflowPageBlocks,
   relabelDefaultPages,
   sortChildrenReadingOrder,
   writeGridBox,
@@ -54,7 +56,22 @@ type EditorSnapshot = {
 const MAX_HISTORY = 45;
 
 function cloneBlockWithFreshIds(block: Block): Block {
+  const nextId = newBlockId();
   const nextConfig = structuredClone(block.config);
+  let value: unknown = block.value == null ? null : structuredClone(block.value);
+  if (block.type === 'choice') {
+    const options = (block.config.options as ChoiceOption[] | undefined) ?? [];
+    const optionIds = new Map(options.map((option) => [option.id, newBlockId()]));
+    const rows = choiceRowIds(block);
+    const rowIds = rows.map((rowId) => rowId === block.id ? nextId : newBlockId());
+    const answers = choiceAnswers(block);
+    nextConfig.options = options.map((option) => ({ ...option, id: optionIds.get(option.id)! }));
+    nextConfig.rowIds = rowIds;
+    value = Object.fromEntries(rows.flatMap((rowId, index) => {
+      const answer = optionIds.get(answers[rowId]);
+      return answer ? [[rowIds[index], answer]] : [];
+    }));
+  }
   if (block.type === 'checklist' && Array.isArray(nextConfig.items)) {
     nextConfig.items = (nextConfig.items as ChecklistItem[]).map((it) => ({
       ...it,
@@ -63,12 +80,9 @@ function cloneBlockWithFreshIds(block: Block): Block {
   }
   return {
     ...block,
-    id: newBlockId(),
+    id: nextId,
     config: nextConfig,
-    value:
-      block.value === null || block.value === undefined
-        ? null
-        : structuredClone(block.value),
+    value,
     children: block.children?.map(cloneBlockWithFreshIds),
   };
 }
@@ -314,26 +328,6 @@ export function TemplateEditor({
     [markEdited, safePageIndex],
   );
 
-  const handleToggleCoverHeaderMode = useCallback(() => {
-    updatePages((curPages) => {
-      const first = curPages[0];
-      if (!first) return curPages;
-      const nextMode = getCoverHeaderMode(first) === 'full' ? 'compact' : 'full';
-      const orientation = getPageOrientation(first);
-      const nextGeo = computePageGeometry(orientation, 0, nextMode);
-      const clampedChildren = (first.children ?? []).map((child) => {
-        const box = readGridBox(child, nextGeo);
-        return writeGridBox(child, clampGridBox(box, child, nextGeo));
-      });
-      const updatedFirst: Block = {
-        ...first,
-        config: { ...first.config, coverHeaderMode: nextMode },
-        children: sortChildrenReadingOrder(clampedChildren, nextGeo),
-      };
-      return [updatedFirst, ...curPages.slice(1)];
-    });
-  }, [updatePages]);
-
   const handleChangePageLabel = useCallback(
     (pageIndex: number, label: string) => {
       updatePages(
@@ -347,22 +341,19 @@ export function TemplateEditor({
 
   const handleChangePageOrientation = useCallback(
     (pageIndex: number, orientation: PageOrientation) => {
-      updatePages((cur) => {
-        const coverMode = getCoverHeaderMode(cur[0]);
-        return cur.map((p, idx) => {
-          if (idx !== pageIndex) return p;
-          const nextGeo = computePageGeometry(orientation, idx, coverMode);
-          const nextChildren = (p.children ?? []).map((child) => {
-            const prevBox = readGridBox(child, nextGeo);
-            return writeGridBox(child, clampGridBox(prevBox, child, nextGeo));
-          });
-          return {
-            ...p,
-            config: { ...p.config, pageOrientation: orientation },
-            children: sortChildrenReadingOrder(nextChildren, nextGeo),
-          };
-        });
-      });
+      const pages = currentSnapshotRef.current.document.blocks;
+      const page = pages[pageIndex];
+      if (!page || getPageOrientation(page) === orientation) return;
+      const children = reflowPageBlocks(page.children ?? [],
+        computePageGeometry(getPageOrientation(page)),
+        computePageGeometry(orientation));
+      if (!children) {
+        setNotice('The blocks need more space to fit in that orientation.');
+        return;
+      }
+      updatePages((cur) => cur.map((p, idx) => idx === pageIndex
+        ? { ...p, config: { ...p.config, pageOrientation: orientation }, children }
+        : p));
     },
     [updatePages],
   );
@@ -370,9 +361,8 @@ export function TemplateEditor({
   const handleAutoPackPage = useCallback(
     (pageIndex: number) => {
       updatePages((cur) => {
-        const coverMode = getCoverHeaderMode(cur[0]);
         return cur.map((p, idx) =>
-          idx === pageIndex ? autoPackPageBlocks(p, idx, coverMode) : p,
+          idx === pageIndex ? autoPackPageBlocks(p) : p,
         );
       });
     },
@@ -382,10 +372,9 @@ export function TemplateEditor({
   const handleSetAllPageLocks = useCallback(
     (pageIndex: number, locked: boolean) => {
       updatePages((cur) => {
-        const coverMode = getCoverHeaderMode(cur[0]);
         return cur.map((p, idx) => {
           if (idx !== pageIndex) return p;
-          const geo = computePageGeometry(getPageOrientation(p), idx, coverMode);
+          const geo = computePageGeometry(getPageOrientation(p));
           return {
             ...p,
             children: (p.children ?? []).map((child) => {
@@ -417,34 +406,16 @@ export function TemplateEditor({
 
   const handleMovePage = useCallback(
     (pageIndex: number, dir: -1 | 1) => {
+      const pages = currentSnapshotRef.current.document.blocks;
       const target = pageIndex + dir;
       if (target < 0 || target >= pages.length) return;
-      updatePages((cur) => {
-        const copy = [...cur];
-        const [moved] = copy.splice(pageIndex, 1);
-        copy.splice(target, 0, moved);
-        // Ensure new Page 1 has coverHeaderMode and re-clamp all pages to their index geometry
-        const coverMode = getCoverHeaderMode(copy[0]);
-        const reclamped = copy.map((page, idx) => {
-          const orientation = getPageOrientation(page);
-          const geo = computePageGeometry(orientation, idx, coverMode);
-          const nextChildren = (page.children ?? []).map((c) =>
-            writeGridBox(c, clampGridBox(readGridBox(c, geo), c, geo)),
-          );
-          return {
-            ...page,
-            config: {
-              ...page.config,
-              ...(idx === 0 ? { coverHeaderMode: coverMode } : {}),
-            },
-            children: sortChildrenReadingOrder(nextChildren, geo),
-          };
-        });
-        return relabelDefaultPages(reclamped);
-      });
+      const copy = [...pages];
+      [copy[pageIndex], copy[target]] = [copy[target], copy[pageIndex]];
+      updatePages(() => relabelDefaultPages(copy));
       setActivePageIndex(target);
+      requestAnimationFrame(() => scrollToDocumentBlock(copy[target].id));
     },
-    [pages.length, updatePages],
+    [updatePages],
   );
 
   const handleDuplicatePage = useCallback(
@@ -471,24 +442,22 @@ export function TemplateEditor({
 
   const handleDeletePage = useCallback(
     (pageIndex: number) => {
+      const pages = currentSnapshotRef.current.document.blocks;
       if (pages.length <= 1) return;
-      updatePages((cur) => {
-        const filtered = cur.filter((_, idx) => idx !== pageIndex);
-        return relabelDefaultPages(filtered);
-      });
+      const next = pages.filter((_, idx) => idx !== pageIndex);
+      updatePages(() => relabelDefaultPages(next));
       setActivePageIndex((prev) => Math.max(0, Math.min(pages.length - 2, prev)));
       setSelectedBlockId(null);
     },
-    [pages.length, updatePages],
+    [updatePages],
   );
 
   const handleApplyStarterLayout = useCallback(
     (pageIndex: number, starterId: StarterLayoutId) => {
       updatePages((cur) => {
-        const coverMode = getCoverHeaderMode(cur[0]);
         return cur.map((p, idx) => {
           if (idx !== pageIndex) return p;
-          const geo = computePageGeometry(getPageOrientation(p), idx, coverMode);
+          const geo = computePageGeometry(getPageOrientation(p));
           return {
             ...p,
             children: buildStarterPageChildren(starterId, geo),
@@ -500,15 +469,42 @@ export function TemplateEditor({
   );
 
   const handleChangeElementBox = useCallback(
-    (pageIndex: number, blockId: string, nextBox: GridBox, coalesceKey?: string) => {
+    (pageIndex: number, blockId: string, nextBox: GridBox, coalesceKey?: string, widthPreset = false) => {
+      const cur = currentSnapshotRef.current.document.blocks;
+      const page = cur[pageIndex];
+      const children = page?.children ?? [];
+      const block = children.find((child) => child.id === blockId);
+      if (!page || !block) return;
+      const geometry = computePageGeometry(getPageOrientation(page));
+      let next = clampGridBox(nextBox, block, geometry);
+      const previous = readGridBox(block, geometry);
+      const moved = next.col !== previous.col || next.row !== previous.row ||
+        next.colSpan !== previous.colSpan || next.rowSpan !== previous.rowSpan;
+      if (moved) {
+        const occupied = children.filter((other) => other.id !== blockId).map((other) => readGridBox(other, geometry));
+        if (occupied.some((box) => boxesOverlap(next, box))) {
+          if (!widthPreset) {
+            setNotice('That position overlaps another block.');
+            return;
+          }
+          const spot = findOpenGridSpot(occupied, next.colSpan, next.rowSpan, geometry, previous);
+          if (!spot) {
+            setNotice('There is no free space for that width on this page.');
+            return;
+          }
+          next = { ...next, ...spot };
+          setNotice('Moved the block to make room for the new width.');
+          requestAnimationFrame(() => scrollToDocumentBlock(blockId));
+        }
+      }
+      if (!moved && Boolean(next.locked) === Boolean(previous.locked)) return;
       updatePages((cur) => {
-        const coverMode = getCoverHeaderMode(cur[0]);
         return cur.map((p, idx) => {
           if (idx !== pageIndex) return p;
-          const geo = computePageGeometry(getPageOrientation(p), idx, coverMode);
+          const geo = computePageGeometry(getPageOrientation(p));
           const nextChildren = (p.children ?? []).map((child) => {
             if (child.id !== blockId) return child;
-            return writeGridBox(child, clampGridBox(nextBox, child, geo));
+            return writeGridBox(child, next);
           });
           return {
             ...p,
@@ -522,43 +518,23 @@ export function TemplateEditor({
 
   const handlePatchElement = useCallback(
     (pageIndex: number, blockId: string, updater: (current: Block) => Block) => {
+      const pages = currentSnapshotRef.current.document.blocks;
+      const page = pages[pageIndex];
+      const children = page?.children ?? [];
+      const block = children.find((child) => child.id === blockId);
+      if (!page || !block) return;
+      const geo = computePageGeometry(getPageOrientation(page));
+      const next = growReportBlock(block, updater(block), children, geo, block.type === 'choice');
+      if (!next) {
+        setNotice('This block needs more room. Unlock or move it to make space.');
+        return;
+      }
       updatePages((cur) => {
-        const coverMode = getCoverHeaderMode(cur[0]);
         return cur.map((p, idx) => {
           if (idx !== pageIndex) return p;
-          const geo = computePageGeometry(getPageOrientation(p), idx, coverMode);
-          const currentChildren = p.children ?? [];
-          const nextChildren = currentChildren.map((child) => {
-            if (child.id !== blockId) return child;
-            const patched = updater(child);
-            const curBox = readGridBox(patched, geo);
-
-            // Auto-expand unlocked checklist/table/lines height if open space exists below
-            if (
-              !curBox.locked &&
-              (patched.type === 'checklist' ||
-                patched.type === 'table' ||
-                patched.type === 'lines')
-            ) {
-              const idealH = idealRowSpanForBlock(patched, geo);
-              if (idealH > curBox.rowSpan) {
-                const maxAvailH = geo.gridRows - curBox.row;
-                const candidateBox: GridBox = {
-                  ...curBox,
-                  rowSpan: Math.min(maxAvailH, idealH),
-                };
-                const collidesBelow = currentChildren.some((other) => {
-                  if (other.id === blockId) return false;
-                  return boxesOverlap(candidateBox, readGridBox(other, geo));
-                });
-                if (!collidesBelow) {
-                  return writeGridBox(patched, clampGridBox(candidateBox, patched, geo));
-                }
-              }
-            }
-
-            return writeGridBox(patched, clampGridBox(curBox, patched, geo));
-          });
+          const nextChildren = (p.children ?? []).map((child) =>
+            child.id === blockId ? writeGridBox(next, readGridBox(next, geo)) : child,
+          );
           return { ...p, children: nextChildren };
         });
       }, `patch-${blockId}`);
@@ -572,8 +548,7 @@ export function TemplateEditor({
       setDocumentState((prev) => {
         const page = prev.blocks[pageIndex];
         if (!page) return prev;
-        const coverMode = getCoverHeaderMode(prev.blocks[0]);
-        const geo = computePageGeometry(getPageOrientation(page), pageIndex, coverMode);
+        const geo = computePageGeometry(getPageOrientation(page));
         const source = (page.children ?? []).find((c) => c.id === blockId);
         if (!source) return prev;
 
@@ -612,7 +587,7 @@ export function TemplateEditor({
 
         // Current page full — place duplicate on next A4 page
         const nextIdx = pageIndex + 1;
-        const nextGeo = computePageGeometry(getPageOrientation(page), nextIdx, coverMode);
+        const nextGeo = geo;
         const placed = writeGridBox(
           cloned,
           clampGridBox(
@@ -718,8 +693,7 @@ export function TemplateEditor({
       const block = (page?.children ?? []).find((c) => c.id === selectedBlockId);
       if (!page || !block) return;
 
-      const coverMode = getCoverHeaderMode(pages[0]);
-      const geo = computePageGeometry(getPageOrientation(page), safePageIndex, coverMode);
+      const geo = computePageGeometry(getPageOrientation(page));
       const box = readGridBox(block, geo);
 
       if (e.key === 'Escape') {
@@ -779,7 +753,7 @@ export function TemplateEditor({
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col gap-2.5">
       {/* Slim Top Studio Toolbar */}
-      <div className="relative flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--ba-panel-border)] bg-[var(--ba-panel-bg)] px-3 py-2">
+      <div className="relative z-30 flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--ba-panel-border)] bg-[var(--ba-panel-bg)] px-3 py-2">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <input
             type="text"
@@ -794,6 +768,7 @@ export function TemplateEditor({
             <button
               type="button"
               onClick={() => setShowMetaPopover((v) => !v)}
+              aria-expanded={showMetaPopover}
               title="Template description & settings"
               className={cn(
                 'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition-colors',
@@ -807,7 +782,7 @@ export function TemplateEditor({
             </button>
 
             {showMetaPopover && (
-              <div className="absolute top-full left-0 z-50 mt-1.5 w-80 rounded-xl border border-[var(--ba-panel-border)] bg-[var(--ba-drawer-bg)] p-3.5 shadow-2xl">
+              <div className="ct-details-popover absolute top-full left-0 z-50 mt-1.5 w-80 rounded-xl border p-3.5 shadow-2xl">
                 <div className="space-y-2.5">
                   <label className="block">
                     <span className="mb-1 block text-[11px] font-semibold text-[var(--ba-text-muted)]">
@@ -874,36 +849,29 @@ export function TemplateEditor({
 
           {/* Dot Grid & White Paper Toggles */}
           {mode === 'edit' && (
-            <button
+            <>
+              <button
               type="button"
               onClick={() => setShowDots((v) => !v)}
-              title={showDots ? 'Hide dot grid' : 'Show dot grid'}
-              className={cn(
-                'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
-                showDots
-                  ? 'border-flame-500/35 bg-flame-500/12 text-flame-400'
-                  : 'border-[var(--ba-panel-border)] text-[var(--ba-text-muted)] hover:bg-[var(--ba-hover-bg)]',
-              )}
+              aria-pressed={showDots}
+              title="Toggle the alignment grid. Blocks always snap to it."
+              className="ct-studio-toggle inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium"
             >
               <Grid3x3 className="size-3.5" />
-              Dots
+              {showDots ? 'Hide grid' : 'Show grid'}
             </button>
-          )}
-
-          <button
+            <button
             type="button"
             onClick={() => setForceWhitePaper((v) => !v)}
-            title="Preview on crisp white A4 paper"
-            className={cn(
-              'inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
-              forceWhitePaper
-                ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                : 'border-[var(--ba-panel-border)] text-[var(--ba-text-muted)] hover:bg-[var(--ba-hover-bg)]',
-            )}
+            aria-pressed={forceWhitePaper}
+            title="View the page on white paper while editing"
+            className="ct-studio-toggle inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium"
           >
             <Sun className="size-3.5" />
-            Paper
+            {forceWhitePaper ? 'Use app theme' : 'White paper'}
           </button>
+            </>
+          )}
 
           {/* Edit / Preview Mode Switch */}
           <div className="inline-flex rounded-lg border border-[var(--ba-panel-border)] p-0.5">
@@ -985,7 +953,6 @@ export function TemplateEditor({
         <A4TemplateCanvas
           pages={pages}
           templateName={name}
-          inspectionType={documentState.meta.inspectionType}
           activePageIndex={safePageIndex}
           selectedBlockId={selectedBlockId}
           editable={mode === 'edit'}
@@ -998,9 +965,6 @@ export function TemplateEditor({
             setActivePageIndex(pageIdx);
             setSelectedBlockId(blockId);
           }}
-          onNameChange={handleNameChange}
-          onInspectionTypeChange={handleInspectionTypeChange}
-          onToggleCoverHeaderMode={handleToggleCoverHeaderMode}
           onChangePageLabel={handleChangePageLabel}
           onChangePageOrientation={handleChangePageOrientation}
           onAutoPackPage={handleAutoPackPage}
@@ -1013,8 +977,8 @@ export function TemplateEditor({
           onDropPresetOnPage={(pageIdx, presetId, spot) =>
             handleInsertPreset(presetId, pageIdx, spot)
           }
-          onChangeElementBox={(pageIdx, blockId, nextBox) =>
-            handleChangeElementBox(pageIdx, blockId, nextBox)
+          onChangeElementBox={(pageIdx, blockId, nextBox, widthPreset) =>
+            handleChangeElementBox(pageIdx, blockId, nextBox, undefined, widthPreset)
           }
           onPatchElement={handlePatchElement}
           onDuplicateElement={handleDuplicateElement}

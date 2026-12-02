@@ -61,6 +61,20 @@ export function createBlock(type: BlockType, overrides?: Partial<Block>): Block 
         value: null,
         ...overrides,
       };
+    case 'choice':
+      return {
+        id,
+        type,
+        label: 'Result',
+        config: { options: ['Yes', 'No', 'N/A'].map((label) => ({ id: newBlockId(), label })) },
+        value: null,
+        ...overrides,
+      };
+    case 'contactDetails':
+      return { id, type, label: 'Site Contacts', config: {}, value: null, ...overrides };
+    case 'checkbox':
+    case 'radio':
+      return { id, type, label: type === 'checkbox' ? 'Checkbox' : 'Radio option', config: {}, value: null, ...overrides };
     case 'checklist':
       return {
         id,
