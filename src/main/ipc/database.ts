@@ -9,6 +9,11 @@ import { buildCsv, parseCsv } from '../../shared/csv';
 import { DATABASE_BACKUP_FEATURE_ENABLED } from '../../shared/databaseBackup';
 import { IpcChannels } from '../../shared/ipc';
 import { applyDatabaseBackup, exportDatabaseBackup, inspectDatabaseBackup } from '../backup';
+import {
+  connectOnlineBackups, createOnlineBackup, listOnlineBackups,
+  onlineBackupAccount, removeOnlineBackup, restoreOnlineBackup, updateOnlineBackupNote,
+} from '../backup/onlineBackups';
+import { readRestoreRecord } from '../backup/restoreRecord';
 import { clients } from '../db';
 import { dataDir, describeDataDir } from '../db/paths';
 
@@ -32,6 +37,16 @@ export function registerDatabaseIpc(): void {
     ipcMain.handle(IpcChannels.databaseApplyBackup, (_event, filePath: string) =>
       applyDatabaseBackup(filePath),
     );
+    ipcMain.handle(IpcChannels.databaseOnlineAccount, () => onlineBackupAccount());
+    ipcMain.handle(IpcChannels.databaseOnlineConnect, (_event, password: string) => connectOnlineBackups(password));
+    ipcMain.handle(IpcChannels.databaseOnlineBackups, (_event, cursor?: string) => listOnlineBackups(cursor));
+    ipcMain.handle(IpcChannels.databaseOnlineCreate, (_event, description: string) => createOnlineBackup(description));
+    ipcMain.handle(IpcChannels.databaseOnlineNote, (_event, id: string, description: string) =>
+      updateOnlineBackupNote(id, description),
+    );
+    ipcMain.handle(IpcChannels.databaseOnlineRemove, (_event, id: string) => removeOnlineBackup(id));
+    ipcMain.handle(IpcChannels.databaseOnlineRestore, (_event, id: string) => restoreOnlineBackup(id));
+    ipcMain.handle(IpcChannels.databaseLastRestore, () => readRestoreRecord());
   }
 
   ipcMain.handle(IpcChannels.databaseExportClientsCsv, async () => {

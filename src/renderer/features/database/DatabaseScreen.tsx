@@ -14,6 +14,7 @@ import type { DatabaseBackupInspectResult } from '../../../shared/databaseBackup
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LoadingOverlay } from '../../components/LoadingOverlay';
 import { useInspectionPdfImport } from '../documents/useInspectionPdfImport';
+import { OnlineBackups } from './OnlineBackups';
 
 function formatStamp(iso: string): string {
   const ms = Date.parse(iso);
@@ -216,7 +217,7 @@ export function DatabaseScreen({
       const result = await window.blazeaudit.database.applyBackup(filePath);
       if (result.applied) {
         flushSync(() => {
-          setMessage('Database restored. Reloading…');
+          setMessage('Database restored. A local recovery copy was saved. Reloading…');
         });
         window.setTimeout(() => window.location.reload(), 250);
         return;
@@ -247,6 +248,8 @@ export function DatabaseScreen({
           {error}
         </div>
       )}
+
+      {backupEnabled ? <OnlineBackups /> : null}
 
       <Section
         icon={HardDriveDownload}

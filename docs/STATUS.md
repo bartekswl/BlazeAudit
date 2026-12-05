@@ -5,7 +5,7 @@
 | | |
 | --- | --- |
 | **Status** | Living snapshot — update as the project evolves |
-| **Last updated** | 2026-12-02 (custom form controls and choice fields) |
+| **Last updated** | 2026-12-05 (online backup controls) |
 | **HEAD** | `main` (`github.com/bartekswl/BlazeAudit`) |
 | **Schema** | SQLite `user_version` **13** (`LATEST_SCHEMA_VERSION`) |
 | **Current focus** | ULC S536 form polish + Phase 7 on-demand backups |
@@ -42,6 +42,18 @@ Inspired by fire-forms.com but a focused local tool, not a cloud SaaS. A compani
   (`src/main/backup/` — removable). Includes DB + preferences + logo + ID photos;
   same-email only; recency warning on import. Still open: scheduled backups,
   moving prefs fully into SQLCipher.
+- **Online backup integration**: Database connects on demand for backup
+  actions. It can list backup dates and source machines, upload and restore
+  encrypted snapshots, and edit or
+  remove backups. Device history is available to Platform API operators.
+  Enrollment requires the account password and a one-time proof of Key X.
+  The Platform API requires migration 0004.
+  Local and online restores replace active data only after confirmation. The
+  app keeps an encrypted `.blazebak` of the previous data in `restore-recovery`.
+  Demo provisioning only seeds a fresh profile. Update checks start from the
+  Update tab.
+  The two-device installer test is pending rollout. See
+  [ADR 0005](adr/0005-online-backup-encryption.md) for device identity and encryption.
 - **Not started:** license server (Phase 8), full packaging pipeline (Phase 9;
   icon asset exists), marketing site (Phase 10).
 

@@ -45,4 +45,4 @@ export type DatabaseBackupExportResult =
 
 export type DatabaseBackupApplyResult =
   | { applied: false; reason: 'canceled' }
-  | { applied: true; filePath: string; recency: DatabaseBackupRecency };
+  | { applied: true; filePath: string; recency: DatabaseBackupRecency; recoveryPath: string };

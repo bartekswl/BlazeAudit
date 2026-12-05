@@ -5,9 +5,7 @@ and pulling them in via the in-app **Update** tab.
 
 ## How updates work (short)
 
-- A **demo** install checks GitHub as soon as it opens. If a newer release exists, it
-  downloads that installer and restarts into it. No click on **Update** is required.
-- Any other install still waits until someone opens **Update** and clicks **Check for updates**.
+- All installs wait until someone opens **Update** and clicks **Check for updates**.
 - **Check** compares the installed version (from `package.json` at build time) to
   `latest.yml` on GitHub Releases.
 - **Update** downloads changed blocks of the installer (blockmap diff when possible),
@@ -37,12 +35,9 @@ Send the tester:
 - Email: `jackpps@mail.com`
 - Password: `password` (auto-unlock; no prompt with default demo policy)
 
-Uninstall does **not** delete AppData. If login fails after reinstall (e.g.
-“Incorrect password”), delete this folder then launch again:
-
-`%APPDATA%\BlazeAudit Demo\`
-
-(Or wait for a build that auto-repairs demo auth on startup.)
+Reinstalls retain the existing profile. The installer seeds the tester account
+only for a fresh profile. If login fails after reinstall, preserve the profile
+and its encrypted database for recovery.
 
 They only need a **new** demo installer if bundled seed data changes (clients/docs in
 the seed DB), not for normal UI/code fixes.

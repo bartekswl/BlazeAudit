@@ -5,7 +5,6 @@ import path from 'node:path';
 import { IpcChannels } from '../../shared/ipc';
 import type { RollbackInfo, UpdateStatus } from '../../shared/update';
 import { sanitizeReleaseNotes } from '../../shared/update';
-import { isDemoBuild } from '../demo/isDemoBuild';
 import { isNewerVersion, listNewerReleases, type ReleaseOffer } from './latestRelease';
 import { downloadRollbackInstaller, spawnSilentInstall } from './rollback';
 import { readUpdateState, syncUpdateStateOnStartup } from './updateState';
@@ -144,31 +143,6 @@ async function installReleaseDirect(offer: ReleaseOffer): Promise<void> {
   );
   broadcast({ phase: 'downloaded', version: offer.version, notes: offer.notes });
   setTimeout(() => installAndQuit(offer.version, installerPath), 400);
-}
-
-/**
- * Demo installs (jackpps) should not wait on the Update tab.
- * If GitHub has a newer release, download it and restart into it.
- */
-export function installLatestUpdateOnLaunch(): void {
-  if (!app.isPackaged || !isDemoBuild()) return;
-  void installLatestUpdateIfAny();
-}
-
-async function installLatestUpdateIfAny(): Promise<void> {
-  try {
-    const newer = await listNewerReleases(app.getVersion());
-    if (newer.length === 0) return;
-    if (newer.length > 1) {
-      directUpdate = newer[0];
-      await installReleaseDirect(newer[0]);
-      return;
-    }
-    const result = await autoUpdater.checkForUpdates();
-    if (result?.isUpdateAvailable) await autoUpdater.downloadUpdate();
-  } catch (err) {
-    console.warn('[update] Startup update skipped:', err);
-  }
 }
 
 export function registerUpdateIpc(): void {

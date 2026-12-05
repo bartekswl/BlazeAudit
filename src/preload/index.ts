@@ -43,6 +43,7 @@ import type {
   DatabaseBackupInspectResult,
 } from '../shared/databaseBackup';
 import { DATABASE_BACKUP_FEATURE_ENABLED } from '../shared/databaseBackup';
+import type { BackupRestoreRecord, OnlineBackup, OnlineBackupAccount, OnlineBackupPage } from '../shared/onlineBackups';
 
 const api = {
   window: {
@@ -132,6 +133,22 @@ const api = {
       ipcRenderer.invoke(IpcChannels.databaseInspectBackup),
     applyBackup: (filePath: string): Promise<DatabaseBackupApplyResult> =>
       ipcRenderer.invoke(IpcChannels.databaseApplyBackup, filePath),
+    onlineAccount: (): Promise<OnlineBackupAccount | null> =>
+      ipcRenderer.invoke(IpcChannels.databaseOnlineAccount),
+    connectOnline: (password: string): Promise<OnlineBackupAccount> =>
+      ipcRenderer.invoke(IpcChannels.databaseOnlineConnect, password),
+    onlineBackups: (cursor?: string): Promise<OnlineBackupPage> =>
+      ipcRenderer.invoke(IpcChannels.databaseOnlineBackups, cursor),
+    createOnlineBackup: (description: string): Promise<OnlineBackup> =>
+      ipcRenderer.invoke(IpcChannels.databaseOnlineCreate, description),
+    updateOnlineNote: (id: string, description: string): Promise<OnlineBackup> =>
+      ipcRenderer.invoke(IpcChannels.databaseOnlineNote, id, description),
+    removeOnlineBackup: (id: string): Promise<boolean> =>
+      ipcRenderer.invoke(IpcChannels.databaseOnlineRemove, id),
+    restoreOnlineBackup: (id: string): Promise<boolean> =>
+      ipcRenderer.invoke(IpcChannels.databaseOnlineRestore, id),
+    lastRestore: (): Promise<BackupRestoreRecord | null> =>
+      ipcRenderer.invoke(IpcChannels.databaseLastRestore),
     importTemplateJson: (): Promise<
       { imported: false } | { imported: true; templateId: string; filePath: string }
     > => ipcRenderer.invoke(IpcChannels.customTemplatesImportJson),

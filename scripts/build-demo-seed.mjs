@@ -7,6 +7,7 @@
  * Writes:
  *   resources/demo/blazeaudit.db   — re-keyed copy of the source DB
  *   resources/demo/assets/         — logos, badge photos, etc.
+ *   resources/demo/auth.json        — tester account fixture
  *   resources/demo/demo.flag       — marker for demo builds
  */
 
@@ -24,15 +25,12 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { DEMO_EMAIL, DEMO_KEY_X, DEMO_PASSWORD } from '../src/shared/demo.ts';
 
 app.setPath('userData', resolve(process.cwd(), '.electron-dev'));
 
 const require = createRequire(import.meta.url);
 const Database = require('better-sqlite3-multiple-ciphers');
-
-const DEMO_EMAIL = 'jackpps@mail.com';
-const DEMO_KEY_X =
-  '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
 
 const OUT_DIR = join(process.cwd(), 'resources', 'demo');
 
@@ -143,13 +141,17 @@ app.whenReady().then(() => {
       console.log('Copied account assets.');
     }
 
+    writeFileSync(join(OUT_DIR, 'auth.json'), JSON.stringify({
+      email: DEMO_EMAIL,
+      keyX: DEMO_KEY_X,
+      password: DEMO_PASSWORD,
+    }), 'utf8');
     writeFileSync(join(OUT_DIR, 'demo.flag'), 'demo\n', 'utf8');
 
     const sha = createHash('sha256').update(readFileSync(destDb)).digest('hex').slice(0, 16);
     console.log(`\nDemo seed ready → ${OUT_DIR}`);
     console.log(`  account source: ${accountId}`);
     console.log(`  db sha256 prefix: ${sha}`);
-    console.log(`  login: ${DEMO_EMAIL} / password`);
     app.exit(0);
   } catch (err) {
     console.error(err);

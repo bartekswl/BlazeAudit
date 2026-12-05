@@ -39,6 +39,7 @@ export function buildBackupFile(args: {
   };
   entries: PackedEntry[];
   keyX: string;
+  includeEmailRecovery?: boolean;
 }): Buffer {
   const accountEmail = normalizeAccountEmail(args.header.accountEmail);
   const header: DatabaseBackupHeader = {
@@ -48,7 +49,9 @@ export function buildBackupFile(args: {
     createdAt: args.header.createdAt,
     dataStamp: args.header.dataStamp,
     appVersion: args.header.appVersion ?? app.getVersion(),
-    keyXRecovery: sealKeyXForEmailRecovery(args.keyX, accountEmail),
+    ...(args.includeEmailRecovery === false
+      ? {}
+      : { keyXRecovery: sealKeyXForEmailRecovery(args.keyX, accountEmail) }),
   };
 
   const headerJson = Buffer.from(JSON.stringify(header), 'utf8');

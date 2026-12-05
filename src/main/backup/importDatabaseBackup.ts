@@ -1,4 +1,5 @@
 import { dialog } from 'electron';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -12,9 +13,11 @@ import { readManifest } from '../auth/store';
 import { closeDatabase } from '../db/connection';
 import { accountDir } from '../db/paths';
 import { seedDefaultTemplates } from '../db/seedTemplates';
+import { buildDatabaseSnapshot } from './exportDatabaseBackup';
 import { compareBackupRecency, openBackupForAccount, readBackupHeader } from './format';
-import { resolvePackedPath } from './pack';
+import { resolvePackedPath, type PackedEntry } from './pack';
 import { rekeyDatabaseFile } from './rekeyDatabase';
+import { saveRestoreRecord } from './restoreRecord';
 import {
   installSettingsFromBackupEntries,
   SETTINGS_PAYLOAD_RELATIVE_PATH,
@@ -71,15 +74,37 @@ export async function inspectDatabaseBackup(): Promise<DatabaseBackupInspectResu
   };
 }
 
-function clearDirectoryContents(dir: string): void {
-  if (!fs.existsSync(dir)) return;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      fs.rmSync(full, { recursive: true, force: true });
-    } else {
-      fs.unlinkSync(full);
+function restoreEntries(entries: PackedEntry[]): PackedEntry[] {
+  const seenPaths = new Set<string>();
+  return entries.map((entry) => {
+    const relativePath = entry.relativePath.replaceAll('\\', '/');
+    const segments = relativePath.split('/');
+    const assetPath = relativePath.startsWith('assets/') && segments.every((segment) => (
+      segment && !/[<>:"|?*\x00-\x1f]/.test(segment) && !/[. ]$/.test(segment)
+    ));
+    if (relativePath !== 'blazeaudit.db' && !SETTINGS_ENTRY_PATHS.has(relativePath) && !assetPath) {
+      throw new Error('Backup contains a file outside the database, settings, and assets.');
     }
+    const comparablePath = relativePath.toLowerCase();
+    if (seenPaths.has(comparablePath)) throw new Error('Backup contains duplicate file paths.');
+    seenPaths.add(comparablePath);
+    return { ...entry, relativePath };
+  });
+}
+
+function saveRecoveryBackup(root: string): string {
+  const { file } = buildDatabaseSnapshot(false);
+  const recoveryDir = path.join(root, 'restore-recovery');
+  fs.mkdirSync(recoveryDir, { recursive: true });
+  const date = new Date().toISOString().replaceAll(':', '-');
+  const recoveryPath = path.join(recoveryDir, `Before-restore-${date}-${randomUUID()}.${DATABASE_BACKUP_EXTENSION}`);
+  const temporary = `${recoveryPath}.tmp`;
+  try {
+    fs.writeFileSync(temporary, file, { flag: 'wx', flush: true });
+    fs.renameSync(temporary, recoveryPath);
+    return recoveryPath;
+  } finally {
+    fs.rmSync(temporary, { force: true });
   }
 }
 
@@ -95,24 +120,33 @@ export async function applyDatabaseBackup(filePath: string): Promise<DatabaseBac
     return { applied: false, reason: 'canceled' };
   }
 
-  const localKeyX = requireSessionKeyX();
   const raw = fs.readFileSync(filePath);
+  return applyRestore(raw, filePath, 'Local');
+}
+
+export function applyRestore(
+  raw: Buffer,
+  filePath: string,
+  source: 'Local' | 'Online',
+): DatabaseBackupApplyResult {
+  const localKeyX = requireSessionKeyX();
   const header = readBackupHeader(raw);
   assertSameAccount(header.accountEmail);
 
   const localDataStamp = computeLocalDataStamp();
   const recency = compareBackupRecency(header.dataStamp, localDataStamp);
-  const { entries, sourceKeyX } = openBackupForAccount(raw, localKeyX);
+  const { entries: archiveEntries, sourceKeyX } = openBackupForAccount(raw, localKeyX);
+  const entries = restoreEntries(archiveEntries);
 
-  const hasDb = entries.some((e) => e.relativePath === 'blazeaudit.db');
-  if (!hasDb) throw new Error('Backup is missing the database file.');
+  const incomingDb = entries.find((e) => e.relativePath === 'blazeaudit.db');
+  if (!incomingDb) throw new Error('Backup is missing the database file.');
 
   const root = accountDir();
   const safetyRoot = path.join(root, '.backup-import-safety');
   if (fs.existsSync(safetyRoot)) {
-    fs.rmSync(safetyRoot, { recursive: true, force: true });
+    throw new Error('A previous restore left a recovery copy. Recover that copy before restoring again.');
   }
-  fs.mkdirSync(safetyRoot, { recursive: true });
+  fs.mkdirSync(safetyRoot);
 
   const preserveRelative = new Set([
     'blazeaudit.db',
@@ -122,8 +156,24 @@ export async function applyDatabaseBackup(filePath: string): Promise<DatabaseBac
     'settings.json',
   ]);
 
+  let databaseClosed = false;
+  let snapshotComplete = false;
+  let keepRecoveryCopy = false;
   try {
+    const stagingRoot = path.join(safetyRoot, 'incoming');
+    fs.mkdirSync(stagingRoot);
+    const stagedDatabase = path.join(stagingRoot, 'blazeaudit.db');
+    fs.writeFileSync(stagedDatabase, incomingDb.data, { flag: 'wx' });
+    rekeyDatabaseFile(sourceKeyX, localKeyX, stagedDatabase);
+    for (const entry of entries) {
+      if (!entry.relativePath.startsWith('assets/')) continue;
+      const target = resolvePackedPath(stagingRoot, entry.relativePath);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, entry.data, { flag: 'wx' });
+    }
+    const recoveryPath = saveRecoveryBackup(root);
     closeDatabase();
+    databaseClosed = true;
 
     // Snapshot current data for rollback.
     for (const name of preserveRelative) {
@@ -136,34 +186,34 @@ export async function applyDatabaseBackup(filePath: string): Promise<DatabaseBac
     if (fs.existsSync(assetsSrc)) {
       fs.cpSync(assetsSrc, path.join(safetyRoot, 'assets'), { recursive: true });
     }
+    snapshotComplete = true;
 
     removeDbSidecars(root);
     for (const name of ['settings.bin', 'settings.json'] as const) {
       const full = path.join(root, name);
       if (fs.existsSync(full)) fs.unlinkSync(full);
     }
-    clearDirectoryContents(path.join(root, 'assets'));
-
-    for (const entry of entries) {
-      if (SETTINGS_ENTRY_PATHS.has(entry.relativePath)) continue;
-      const target = resolvePackedPath(root, entry.relativePath);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, entry.data);
+    fs.rmSync(path.join(root, 'assets'), { recursive: true, force: true });
+    fs.renameSync(stagedDatabase, path.join(root, 'blazeaudit.db'));
+    const stagedAssets = path.join(stagingRoot, 'assets');
+    if (fs.existsSync(stagedAssets)) {
+      fs.renameSync(stagedAssets, path.join(root, 'assets'));
     }
     installSettingsFromBackupEntries(root, entries);
-
-    // Snapshot may be encrypted with the source machine's key X — adopt local key.
-    rekeyDatabaseFile(sourceKeyX, localKeyX);
 
     unlockDatabaseWithKey(localKeyX);
     // Finish template seed on this tick before the renderer reloads — otherwise
     // deferred seed blocks the main process and boot stays on "Loading…".
     seedDefaultTemplates();
     clearAuthStatusCache();
-    fs.rmSync(safetyRoot, { recursive: true, force: true });
+    saveRestoreRecord(source, header.createdAt, recoveryPath);
 
-    return { applied: true, filePath, recency };
+    return { applied: true, filePath, recency, recoveryPath };
   } catch (error) {
+    if (!snapshotComplete) {
+      if (databaseClosed) unlockDatabaseWithKey(localKeyX);
+      throw error;
+    }
     // Best-effort rollback to pre-import snapshot.
     try {
       closeDatabase();
@@ -172,7 +222,7 @@ export async function applyDatabaseBackup(filePath: string): Promise<DatabaseBac
         const full = path.join(root, name);
         if (fs.existsSync(full)) fs.unlinkSync(full);
       }
-      clearDirectoryContents(path.join(root, 'assets'));
+      fs.rmSync(path.join(root, 'assets'), { recursive: true, force: true });
 
       for (const name of preserveRelative) {
         const src = path.join(safetyRoot, name);
@@ -184,11 +234,12 @@ export async function applyDatabaseBackup(filePath: string): Promise<DatabaseBac
       }
       unlockDatabaseWithKey(localKeyX);
     } catch (rollbackError) {
+      keepRecoveryCopy = true;
       console.error('[backup] rollback failed:', rollbackError);
     }
     throw error;
   } finally {
-    if (fs.existsSync(safetyRoot)) {
+    if (!keepRecoveryCopy && fs.existsSync(safetyRoot)) {
       try {
         fs.rmSync(safetyRoot, { recursive: true, force: true });
       } catch {

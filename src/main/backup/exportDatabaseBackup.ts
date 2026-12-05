@@ -1,6 +1,6 @@
 import { app, dialog } from 'electron';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import {
   DATABASE_BACKUP_EXTENSION,
@@ -27,37 +27,28 @@ function checkpointDatabase(): void {
 }
 
 function snapshotDatabaseToTemp(): string {
-  const tempDb = path.join(
-    os.tmpdir(),
-    `blazeaudit-backup-${process.pid}-${Date.now()}.db`,
-  );
+  const tempDb = path.join(accountDir(), `.backup-snapshot-${randomUUID()}.db`);
   const escaped = tempDb.replace(/'/g, "''");
-  getDatabase().exec(`VACUUM INTO '${escaped}'`);
+  try {
+    getDatabase().exec(`VACUUM INTO '${escaped}'`);
+  } catch (error) {
+    fs.rmSync(tempDb, { force: true });
+    throw error;
+  }
   return tempDb;
 }
 
-export async function exportDatabaseBackup(): Promise<DatabaseBackupExportResult> {
+export function buildDatabaseSnapshot(includeEmailRecovery: boolean): {
+  file: Buffer;
+  createdAt: string;
+  dataStamp: string;
+} {
   const manifest = readManifest();
   if (!manifest?.email) throw new Error('No active account.');
   const keyX = requireSessionKeyX();
-
   checkpointDatabase();
-
   const createdAt = new Date().toISOString();
   const dataStamp = computeLocalDataStamp();
-  const defaultName = `BlazeAudit-backup-${createdAt.slice(0, 10)}.${DATABASE_BACKUP_EXTENSION}`;
-
-  const { canceled, filePath } = await dialog.showSaveDialog({
-    title: 'Export database backup',
-    defaultPath: defaultName,
-    filters: [
-      { name: 'BlazeAudit backup', extensions: [DATABASE_BACKUP_EXTENSION] },
-      { name: 'All files', extensions: ['*'] },
-    ],
-  });
-
-  if (canceled || !filePath) return { saved: false };
-
   let tempDb: string | null = null;
   try {
     tempDb = snapshotDatabaseToTemp();
@@ -82,10 +73,10 @@ export async function exportDatabaseBackup(): Promise<DatabaseBackupExportResult
       },
       entries,
       keyX,
+      includeEmailRecovery,
     });
 
-    fs.writeFileSync(filePath, file);
-    return { saved: true, filePath, createdAt, dataStamp };
+    return { file, createdAt, dataStamp };
   } finally {
     if (tempDb && fs.existsSync(tempDb)) {
       try {
@@ -95,4 +86,19 @@ export async function exportDatabaseBackup(): Promise<DatabaseBackupExportResult
       }
     }
   }
+}
+
+export async function exportDatabaseBackup(): Promise<DatabaseBackupExportResult> {
+  const { canceled, filePath } = await dialog.showSaveDialog({
+    title: 'Export database backup',
+    defaultPath: `BlazeAudit-backup-${new Date().toISOString().slice(0, 10)}.${DATABASE_BACKUP_EXTENSION}`,
+    filters: [
+      { name: 'BlazeAudit backup', extensions: [DATABASE_BACKUP_EXTENSION] },
+      { name: 'All files', extensions: ['*'] },
+    ],
+  });
+  if (canceled || !filePath) return { saved: false };
+  const { file, createdAt, dataStamp } = buildDatabaseSnapshot(true);
+  fs.writeFileSync(filePath, file);
+  return { saved: true, filePath, createdAt, dataStamp };
 }
