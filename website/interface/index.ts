@@ -25,12 +25,8 @@ export interface Step {
 }
 
 export interface Testimonial {
-  quote: string;
-  name: string;
-  role: string;
-  company: string;
+  title: string;
   image: string;
-  metric: { value: number; prefix?: string; suffix?: string; label: string };
 }
 
 export interface Plan {
@@ -86,6 +82,7 @@ export interface Moment {
   suffix?: string;
   image: string;
   alt: string;
+  screen?: boolean;
 }
 
 export interface Cta {

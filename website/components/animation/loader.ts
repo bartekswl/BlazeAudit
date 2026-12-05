@@ -32,8 +32,8 @@ export default function playLoader(done: () => void) {
   const lens = $('[data-loader-lens]', loader);
   const frames = $$('[data-loader-frame]', loader);
   const readout = $('[data-loader-readout]', loader);
+  const title = $('[data-loader-title]', loader);
   const percent = $<Flow>('[data-number-flow]', readout ?? loader);
-  const caption = $('[data-loader-caption]', loader);
   const page = $('[data-page]');
 
   getLenis()?.stop();
@@ -56,7 +56,8 @@ export default function playLoader(done: () => void) {
     0,
   )
     .fromTo(lens, { scale: 0.4 }, { scale: 1, duration: 1.2, ease: 'expo.out' }, 0.1)
-    .to(readout, { opacity: 1, duration: 0.6 }, 0.3);
+    .to(readout, { opacity: 1, duration: 0.6 }, 0.3)
+    .to(title, { opacity: 1, duration: 0.6 }, 0.15);
 
   frames.forEach((frame, i) => {
     const at = 0.35 + i * 0.3;
@@ -93,7 +94,7 @@ export default function playLoader(done: () => void) {
       .call(
         () => {
           if (!status) return;
-          status.textContent = copy.status.live;
+          status.textContent = module.dataset.note || copy.status.live;
           status.classList.replace('text-dim', 'text-signal');
         },
         [],
@@ -102,14 +103,7 @@ export default function playLoader(done: () => void) {
   });
 
   const end = 0.4 + (steps.length - 1) * STEP;
-  tl.call(
-    () => {
-      if (caption) caption.textContent = copy.caption.done;
-    },
-    [],
-    end + 0.1,
-  )
-    .fromTo(
+  tl.fromTo(
       '[data-loader-dot]',
       { scale: 1 },
       { scale: 1.8, duration: 0.25, yoyo: true, repeat: 1, ease: 'power2.out' },
@@ -137,7 +131,8 @@ export default function playLoader(done: () => void) {
       'open+=0.15',
     )
     .to(modules, { opacity: 0, y: -12, duration: 0.5, ease: 'power2.in', stagger: 0.04 }, 'open+=0.1')
-    .to(readout, { opacity: 0, y: 16, duration: 0.5, ease: 'power3.in' }, 'open+=0.1');
+    .to(readout, { opacity: 0, y: 16, duration: 0.5, ease: 'power3.in' }, 'open+=0.1')
+    .to(title, { opacity: 0, y: -12, duration: 0.5, ease: 'power3.in' }, 'open+=0.1');
 
   const mark = $('[data-nav] [data-logo-mark]');
   const track = $('[data-loader-track]', loader);

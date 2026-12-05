@@ -16,11 +16,11 @@ release/
 # Vite
 .vite/
 
-# Local databases (do not commit user data)
+# Local databases (do not commit user data). Root data/ only — website/data is site copy.
 *.sqlite
 *.sqlite3
 *.db
-data/
+/data/
 .electron-dev/
 
 # Logs

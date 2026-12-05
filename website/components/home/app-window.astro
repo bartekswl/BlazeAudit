@@ -1,0 +1,96 @@
+---
+const nav = [
+  'Dashboard',
+  'Customers',
+  'Documents',
+  'Built-in Templates',
+  'Custom Templates',
+  'Calendar',
+  'Name Badges',
+  'Database',
+  'Update',
+  'Settings',
+  'Support',
+];
+
+const stats = [
+  { label: 'Clients', value: '18' },
+  { label: 'Done this year', value: '46' },
+  { label: 'Due this week', value: '5' },
+  { label: 'Due this month', value: '12' },
+];
+---
+
+<div class="flex h-full w-full flex-col overflow-hidden bg-[#09090b] text-[#fafafa]" aria-label="BlazeAudit">
+  <header class="flex h-9 items-center justify-between border-b border-[rgb(249_115_22/0.12)] bg-[rgb(12_10_9/0.96)]">
+    <div class="flex items-center gap-2 px-3">
+      <img src="/images/blazeaudit-mark.png" alt="" class="size-4" />
+      <span class="text-xs font-semibold tracking-wide">BlazeAudit</span>
+    </div>
+    <div class="flex h-full text-[#a3a3a3]">
+      <span class="grid w-9 place-items-center"><span class="h-px w-2.5 bg-current"></span></span>
+      <span class="grid w-9 place-items-center"><span class="size-2.5 rounded-[2px] border border-current"></span></span>
+      <span class="grid w-9 place-items-center text-sm leading-none">×</span>
+    </div>
+  </header>
+
+  <div class="flex min-h-0 flex-1">
+    <nav class="flex w-[9.5rem] shrink-0 flex-col border-r border-[rgb(249_115_22/0.12)] bg-[rgb(12_10_9/0.92)]">
+      <ul class="flex-1 space-y-0.5 px-2 py-2">
+        {nav.map((label, i) => (
+          <li
+            class:list={[
+              'truncate rounded-md px-2 py-1 text-[11px]',
+              i === 0
+                ? 'bg-[linear-gradient(90deg,rgb(249_115_22/0.22),rgb(249_115_22/0.08))] text-[#fdba74]'
+                : 'text-[#a3a3a3]',
+            ]}>
+            {label}
+          </li>
+        ))}
+      </ul>
+      <div class="border-t border-[rgb(249_115_22/0.12)] px-2 py-2">
+        <div class="flex items-center gap-2">
+          <div class="grid size-7 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-[#fb923c] to-[#dc2626] text-[11px] font-semibold">
+            I
+          </div>
+          <div class="min-w-0">
+            <div class="truncate text-[11px] font-medium">Inspector</div>
+            <div class="truncate text-[10px] text-[#737373]">Business name not set</div>
+          </div>
+        </div>
+        <div class="mt-1.5 px-0.5 text-[11px] text-[#a3a3a3]">Log out</div>
+      </div>
+    </nav>
+
+    <main
+      class="flex min-w-0 flex-1 flex-col bg-[radial-gradient(ellipse_80%_55%_at_0%_-10%,rgb(249_115_22/0.14),transparent_55%),linear-gradient(180deg,#0c0a09,#09090b)] p-2.5">
+      <img
+        src="/images/dashboard-banner-dark.png"
+        alt=""
+        class="mb-2 w-full rounded-md"
+      />
+      <section
+        class="flex items-center justify-between gap-3 rounded-lg border border-[rgb(249_115_22/0.25)] bg-[linear-gradient(135deg,rgb(249_115_22/0.18),rgb(15_14_13/0.4))] px-3 py-2">
+        <div>
+          <div class="text-lg font-semibold tabular-nums tracking-tight">9:18</div>
+          <div class="text-[10px] text-[#a3a3a3]">Thursday, December 3, 2026</div>
+        </div>
+        <div class="min-w-0 text-right">
+          <div class="truncate text-xs font-semibold">Business name not set</div>
+          <div class="text-[10px] text-[#737373]">No address on file</div>
+        </div>
+      </section>
+
+      <section class="mt-2.5 grid grid-cols-2 gap-2">
+        {stats.map((stat) => (
+          <div class="rounded-lg border border-white/10 bg-[rgb(28_25_23/0.9)] px-2.5 py-2">
+            <div class="text-[10px] text-[#a3a3a3]">{stat.label}</div>
+            <div class="mt-1 text-lg font-semibold tabular-nums">{stat.value}</div>
+          </div>
+        ))}
+      </section>
+
+    </main>
+  </div>
+</div>

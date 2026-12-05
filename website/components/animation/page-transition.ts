@@ -2,7 +2,7 @@ import gsap from 'gsap';
 import { getLenis } from '@/components/animation/lenis-instance';
 import { $, $$, motionEnabled } from '@/utils/dom';
 
-const KEY = 'kairo:transition';
+const KEY = 'site:transition';
 let busy = false;
 
 interface Pending {

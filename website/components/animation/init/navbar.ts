@@ -10,7 +10,6 @@ export default function init() {
   const pill = $('[data-nav-pill]', nav);
   const highlight = $('[data-nav-highlight]', nav);
   const progress = $('[data-nav-progress]', nav);
-  const mark = $('[data-logo-hand]', nav);
 
   if (!motionEnabled()) return;
 
@@ -20,8 +19,6 @@ export default function init() {
       { opacity: 0, y: -24 },
       { opacity: 1, y: 0, duration: 1, ease: 'expo.out', stagger: 0.08, clearProps: 'transform' },
     );
-    if (mark && document.documentElement.dataset.ringHandoff === undefined)
-      gsap.fromTo(mark, { rotation: -180 }, { rotation: 0, duration: 1.6, ease: 'expo.out' });
   });
 
   if (pill && highlight) {
@@ -68,11 +65,4 @@ export default function init() {
     },
   });
 
-  if (mark) {
-    ScrollTrigger.create({
-      start: 0,
-      end: 'max',
-      onUpdate: (self) => gsap.to(mark, { rotation: self.progress * 360, duration: 0.6, ease: 'power3.out' }),
-    });
-  }
 }

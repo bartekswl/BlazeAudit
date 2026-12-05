@@ -31,7 +31,7 @@ export default function init() {
   };
 
   intents.forEach((input) => input.addEventListener('change', () => setIntent(input.value)));
-  document.addEventListener('kairo:url', readUrl);
+  document.addEventListener('site:url', readUrl);
   readUrl();
 
   const setError = (name: string, message: string) => {

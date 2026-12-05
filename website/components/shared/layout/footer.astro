@@ -95,8 +95,16 @@ const wordSize = `clamp(3rem, ${Math.min(23, 118 / word.length).toFixed(2)}vw, 2
     </div>
 
     <SignalLine class="mt-8 h-20 md:mt-10 md:h-20" spike={0.18} />
-    <div class="flex items-center justify-between gap-6 pt-4 text-sm text-mute">
-      <p>{footerCopy.legal}</p>
+    <div class="flex flex-wrap items-center justify-between gap-6 pt-4 text-sm text-mute">
+      <p
+        class="inline-block font-body text-lg font-medium tracking-[0.16em] text-mute uppercase"
+        data-subralab>
+        © {new Date().getFullYear()}{' '}
+        {site.legalName.split('').map((letter) =>
+          letter === 'S' || letter === 'L' ? <span class="text-[1.2em]">{letter}</span> : letter,
+        )}
+      </p>
+      <div class="ml-auto flex items-center gap-6">
       <button
         type="button"
         class="group flex items-center gap-3 text-bone"
@@ -126,6 +134,7 @@ const wordSize = `clamp(3rem, ${Math.min(23, 118 / word.length).toFixed(2)}vw, 2
           </span>
         </span>
       </button>
+      </div>
     </div>
   </div>
 

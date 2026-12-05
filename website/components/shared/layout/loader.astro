@@ -1,11 +1,9 @@
 ---
-import { Image } from 'astro:assets';
 import NumberFlow from '@/components/shared/ui/number-flow.astro';
 import { cn } from '@/utils/cn';
-import { resolveImage } from '@/utils/image';
 import { loader } from '@/data/loader';
 
-const { modules, frames } = loader;
+const { modules } = loader;
 ---
 
 <div class="fixed inset-0 z-[90] hidden" data-loader aria-hidden="true">
@@ -16,10 +14,15 @@ const { modules, frames } = loader;
         <div
           class={cn('opacity-0', i % 2 && 'justify-self-end text-right')}
           data-loader-module
-          data-count={module.count}>
+          data-count={module.count}
+          data-note={module.note}>
           <p class="font-mono text-label text-mute uppercase">{module.label}</p>
           <p class="mt-2 font-display text-[clamp(1.75rem,3vw,2.75rem)] leading-none font-bold tracking-[-0.03em] text-bone">
-            <NumberFlow value={0} trigger="manual" duration={0.9} />
+            {module.figure ? (
+              module.figure
+            ) : (
+              <NumberFlow value={0} suffix={module.suffix} trigger="manual" duration={0.9} />
+            )}
           </p>
           <p
             class="mt-2 font-mono text-[0.6875rem] tracking-[0.06em] text-dim uppercase transition-colors duration-300"
@@ -30,6 +33,12 @@ const { modules, frames } = loader;
       ))}
     </div>
 
+    <p
+      class="absolute left-1/2 -translate-x-1/2 text-center font-display text-[clamp(2.75rem,6.5vw,5.25rem)] leading-none font-bold tracking-[-0.03em] text-bone opacity-0"
+      style="top: calc(50% - min(31vw, 12rem) - 1.2em)"
+      data-loader-title>
+      BlazeAudit
+    </p>
     <div class="absolute top-1/2 left-1/2 size-[min(62vw,24rem)] -translate-x-1/2 -translate-y-1/2">
       <div class="relative size-full" data-loader-ring>
         <svg viewBox="0 0 100 100" class="absolute inset-0 size-full -rotate-90 overflow-visible" aria-hidden="true">
@@ -59,17 +68,12 @@ const { modules, frames } = loader;
             data-loader-dot></span>
         </div>
         <div class="absolute inset-[13%] overflow-hidden rounded-full bg-ink-3" data-loader-lens>
-          {frames.map((frame) => (
-            <Image
-              src={resolveImage(frame)}
-              alt=""
-              widths={[320, 480]}
-              sizes="20rem"
-              loading="eager"
-              class="absolute inset-0 size-full object-cover opacity-0"
-              data-loader-frame
-            />
-          ))}
+          <img
+            src="/images/blazeaudit-mark.png"
+            alt=""
+            class="absolute inset-[18%] size-[64%] object-contain opacity-0"
+            data-loader-frame
+          />
         </div>
       </div>
     </div>
@@ -81,9 +85,7 @@ const { modules, frames } = loader;
         <NumberFlow value={0} trigger="manual" duration={0.5} grouping={false} />
         <span class="ml-1 text-signal">%</span>
       </span>
-      <span class="font-mono text-label text-mute uppercase" data-loader-caption>
-        {loader.caption.loading}
-      </span>
+      <span class="font-mono text-label text-mute uppercase" data-loader-caption>Loading</span>
     </div>
   </div>
 </div>

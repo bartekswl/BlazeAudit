@@ -1,0 +1,17 @@
+---
+import Icon from '@/components/shared/icons/icon.astro';
+import { footerCopy } from '@/data/footer';
+---
+
+<button
+  type="button"
+  class="group fixed right-5 bottom-5 z-50 grid size-12 translate-y-2 cursor-pointer place-items-center rounded-full border border-line-strong bg-ink-2/90 text-bone opacity-0 shadow-[0_12px_40px_rgb(0_0_0/0.35)] backdrop-blur-xl transition-[opacity,translate,scale,background-color,color,border-color] duration-300 pointer-events-none data-[shown]:pointer-events-auto data-[shown]:translate-y-0 data-[shown]:opacity-100 hover:scale-105 hover:border-bone hover:bg-bone hover:text-ink"
+  data-to-top
+  aria-label={footerCopy.backToTop}
+  aria-hidden="true"
+  tabindex="-1">
+  <span class="btn-icon" data-dir="up">
+    <Icon name="arrow-up" />
+    <Icon name="arrow-up" />
+  </span>
+</button>

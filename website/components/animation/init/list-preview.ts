@@ -36,6 +36,6 @@ export default function init() {
     $('[data-filter-grid]', list)?.addEventListener('mouseleave', () =>
       gsap.to(frame, { scale: 0, duration: 0.45, ease: 'power3.out' }),
     );
-    document.addEventListener('kairo:navigate', () => gsap.to(frame, { scale: 0, duration: 0.3 }));
+    document.addEventListener('site:navigate', () => gsap.to(frame, { scale: 0, duration: 0.3 }));
   });
 }

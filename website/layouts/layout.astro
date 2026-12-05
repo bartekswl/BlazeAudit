@@ -2,6 +2,7 @@
 import '@/styles/global.css';
 import { Font } from 'astro:assets';
 import Footer from '@/components/shared/layout/footer.astro';
+import ToTop from '@/components/shared/layout/to-top.astro';
 import Loader from '@/components/shared/layout/loader.astro';
 import Menu from '@/components/shared/layout/menu.astro';
 import Navbar from '@/components/shared/layout/navbar.astro';
@@ -33,7 +34,7 @@ const ogImage = new URL(image ?? '/images/og-image.jpg', Astro.site);
     <meta name="description" content={description} />
     <meta name="theme-color" content="#0b0c0b" />
     <link rel="canonical" href={canonical} />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/images/blazeaudit-mark.png" type="image/png" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={SITE_NAME} />
     <meta property="og:url" content={canonical} />
@@ -57,7 +58,7 @@ const ogImage = new URL(image ?? '/images/og-image.jpg', Astro.site);
         if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         root.classList.add('js');
         try {
-          if (sessionStorage.getItem('kairo:transition')) root.classList.add('is-arriving');
+          if (sessionStorage.getItem('site:transition')) root.classList.add('is-arriving');
           else if (root.hasAttribute('data-preloader')) root.classList.add('is-loading');
         } catch (e) {}
       })();
@@ -123,6 +124,7 @@ const ogImage = new URL(image ?? '/images/og-image.jpg', Astro.site);
       </main>
     </div>
     <Footer />
+    <ToTop />
     <script>
       import '@/components/animation/main';
     </script>

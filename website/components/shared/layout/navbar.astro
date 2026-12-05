@@ -14,7 +14,7 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
   <div class="shell flex h-20 items-center justify-between gap-6">
     <a
       href="/"
-      class="group pointer-events-auto text-bone"
+      class="pointer-events-auto text-bone"
       aria-label={`${site.name} home`}
       data-nav-item
       data-label="Home">
@@ -57,7 +57,7 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
         icon={false}
         class="hidden h-11 xl:inline-flex"
       />
-      <Button label={site.cta.primary.label} href={site.cta.primary.href} class="h-11 max-xs:px-4" />
+      <Button label="Download" href={site.cta.primary.href} class="h-11 max-xs:px-4" />
       <button
         type="button"
         class="grid size-11 place-items-center rounded-full border border-line bg-ink-2/70 backdrop-blur-xl lg:hidden"

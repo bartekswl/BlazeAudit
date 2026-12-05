@@ -20,12 +20,12 @@ export default function init() {
     if (url.origin !== window.location.origin || !/^https?:$/.test(url.protocol)) return;
 
     event.preventDefault();
-    document.dispatchEvent(new CustomEvent('kairo:navigate'));
+    document.dispatchEvent(new CustomEvent('site:navigate'));
 
     if (url.pathname === window.location.pathname) {
       if (url.search !== window.location.search) {
         history.replaceState(null, '', url.pathname + url.search + url.hash);
-        document.dispatchEvent(new CustomEvent('kairo:url'));
+        document.dispatchEvent(new CustomEvent('site:url'));
       }
       const target = url.hash ? document.querySelector<HTMLElement>(url.hash) : null;
       scrollToTarget(target ?? 0);

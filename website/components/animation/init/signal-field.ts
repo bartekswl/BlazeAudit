@@ -332,10 +332,11 @@ function createField(canvas: HTMLCanvasElement) {
   const host = canvas.parentElement ?? canvas;
   const animate = motionEnabled();
   const pulses: Pulse[] = [];
-  const mouse = { x: 0, y: 0, tx: 0, ty: 0, power: 0, target: 0 };
+  const mouse = { x: 0, y: 0, tx: 0, ty: 0, power: 0, target: 0, burn: 0 };
   const flame = animate ? createParticleFlame(canvas, window.innerWidth < 768) : null;
   let wind = 0;
   let lastPointerX = 0;
+  let lastPointerY = 0;
   let step = 0.016;
   const intro = { radius: animate ? 0 : 99999 };
   const origin = { x: 0, y: 0 };
@@ -452,13 +453,20 @@ function createField(canvas: HTMLCanvasElement) {
       ctx.fillRect(hot[k] - hot[k + 2] / 2, hot[k + 1] - hot[k + 2] / 2, hot[k + 2], hot[k + 2]);
     }
 
-    const speed = (mouse.x - lastPointerX) / Math.max(step, 0.008);
-    wind += (Math.max(-700, Math.min(700, speed)) - wind) * 0.2;
+    const dx = mouse.x - lastPointerX;
+    const dy = mouse.y - lastPointerY;
+    const travel = Math.hypot(dx, dy) / Math.max(step, 0.008);
+    const moving = Math.min(1, travel / 520);
+    const burnRate = moving > mouse.burn ? 28 : 6;
+    mouse.burn += ((mouse.target > 0 ? moving : 0) - mouse.burn) * (1 - Math.exp(-burnRate * step));
+    const flamePower = mouse.burn < 0.12 ? 0 : mouse.burn;
+    wind += (Math.max(-700, Math.min(700, dx / Math.max(step, 0.008))) - wind) * 0.2;
     lastPointerX = mouse.x;
-    if (flame && (mouse.power > 0.01 || flame.alive > 0)) {
-      flame.update(step, mouse.x, mouse.y, mouse.power, wind, t);
+    lastPointerY = mouse.y;
+    if (flame && (flamePower > 0 || flame.alive > 0)) {
+      flame.update(step, mouse.x, mouse.y, flamePower, wind, t);
       const reveal = Math.min(1, intro.radius / 260);
-      if (reveal > 0.02) flame.draw(reveal * (0.35 + mouse.power * 0.65));
+      if (reveal > 0.02) flame.draw(reveal * (0.3 + flamePower * 0.7));
     }
 
     for (const pulse of pulses) {
@@ -549,7 +557,7 @@ function createField(canvas: HTMLCanvasElement) {
     spawn(point.x, point.y);
   });
 
-  document.addEventListener('kairo:pulse', (event) => {
+  document.addEventListener('site:pulse', (event) => {
     const { x, y } = (event as CustomEvent<{ x: number; y: number }>).detail;
     const point = toLocal(x, y);
     const box = point.box;

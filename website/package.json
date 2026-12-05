@@ -1,23 +1,9 @@
 {
-  "name": "kairo-astro",
+  "name": "blazeaudit-website",
   "type": "module",
   "version": "1.0.0",
   "private": true,
-  "description": "Kairo: a cinematic, motion-heavy SaaS marketing theme built with Astro, Tailwind CSS 4 and GSAP.",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/Pixels71/kairo-astro.git"
-  },
-  "keywords": [
-    "astro",
-    "astro-theme",
-    "template",
-    "saas",
-    "landing-page",
-    "gsap",
-    "tailwindcss"
-  ],
+  "description": "BlazeAudit marketing website.",
   "engines": {
     "node": ">=22.12.0"
   },

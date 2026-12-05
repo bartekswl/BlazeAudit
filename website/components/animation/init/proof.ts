@@ -1,14 +1,9 @@
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { setFlow, type Flow } from '@/components/animation/init/number-flow';
 import { $, $$, motionEnabled } from '@/utils/dom';
 
 interface Entry {
-  quote: string;
-  name: string;
-  role: string;
-  company: string;
-  metric: { value: number; prefix?: string; suffix?: string; label: string };
+  title: string;
 }
 
 export default function init() {
@@ -19,11 +14,7 @@ export default function init() {
   const floor = $('[data-ring-floor]', section);
   const cards = $$('[data-ring-card]', section);
   const shades = cards.map((card) => $('[data-ring-shade]', card));
-  const quote = $('[data-ring-quote]', section);
-  const name = $('[data-ring-name]', section);
-  const role = $('[data-ring-role]', section);
-  const label = $('[data-ring-label]', section);
-  const flow = $<Flow>('[data-number-flow]', section);
+  const title = $('[data-ring-title]', section);
   const entries: Entry[] = JSON.parse(section.dataset.ringData ?? '[]');
   if (!stage || !ring || !cards.length) return;
 
@@ -45,12 +36,7 @@ export default function init() {
   const swap = (index: number) => {
     const entry = entries[index];
     if (!entry) return;
-    const texts: [HTMLElement | null, string][] = [
-      [quote, `“${entry.quote}”`],
-      [name, entry.name],
-      [role, `${entry.role}, ${entry.company}`],
-      [label, entry.metric.label],
-    ];
+    const texts: [HTMLElement | null, string][] = [[title, entry.title]];
     texts.forEach(([element, value], i) => {
       if (!element) return;
       if (!animate) {
@@ -69,8 +55,6 @@ export default function init() {
           { opacity: 1, y: 0, filter: 'blur(0px)', duration: 0.7, ease: 'expo.out' },
         );
     });
-    if (flow)
-      setFlow(flow, entry.metric.value, { prefix: entry.metric.prefix ?? '', suffix: entry.metric.suffix ?? '' });
   };
 
   const render = () => {

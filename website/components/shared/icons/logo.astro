@@ -11,21 +11,27 @@ const { class: className, mark = true } = Astro.props;
 const letters = Array.from(site.name);
 ---
 
-<span class={cn('inline-flex items-center gap-2.5', className)}>
+<span class={cn('inline-flex shrink-0 items-center gap-3', className)}>
   {mark && (
-    <svg viewBox="0 0 32 32" class="size-7 shrink-0" aria-hidden="true" data-logo-mark>
-      <circle cx="16" cy="16" r="12.5" fill="none" stroke="currentColor" stroke-width="2" opacity="0.9" />
-      <g data-logo-hand style="transform-origin: 16px 16px">
-        <circle cx="16" cy="3.5" r="3.5" fill="var(--color-signal)" />
-      </g>
-    </svg>
+    <img
+      src="/images/blazeaudit-mark.png"
+      alt=""
+      class="size-16 shrink-0"
+      data-logo-mark
+    />
   )}
-  <span class="roll font-display text-[1.375rem] font-bold tracking-[-0.03em]" aria-hidden="true">
+  <span class="group roll shrink-0 font-display text-[1.75rem] font-bold tracking-[-0.03em]" aria-hidden="true">
     {letters.map((c, i) => (
       <span class="roll-char" data-c={c} style={`--i:${i}`}>
         {c}
       </span>
     ))}
   </span>
-  <span class="sr-only">{site.name}</span>
+  <span class="inline-block shrink-0 font-body text-[0.68rem] font-medium tracking-[0.16em] whitespace-nowrap text-mute uppercase" data-subralab aria-hidden="true">
+    by{' '}
+    {site.legalName.split('').map((letter) =>
+      letter === 'S' || letter === 'L' ? <span class="text-[1.2em]">{letter}</span> : letter,
+    )}
+  </span>
+  <span class="sr-only">{site.name} by {site.legalName}</span>
 </span>

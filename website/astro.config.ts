@@ -5,6 +5,7 @@ import { site } from './data/site';
 export default defineConfig({
   srcDir: './',
   site: site.url,
+  devToolbar: { enabled: false },
   vite: { plugins: [tailwindcss()], optimizeDeps: { include: ['number-flow'] } },
   image: { responsiveStyles: false },
   prefetch: { prefetchAll: true, defaultStrategy: 'hover' },

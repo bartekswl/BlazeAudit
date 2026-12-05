@@ -45,7 +45,7 @@ export default function init() {
   if (lenis) lenis.on('scroll', update);
   else window.addEventListener('scroll', update, { passive: true });
 
-  document.addEventListener('kairo:navigate', () => {
+  document.addEventListener('site:navigate', () => {
     current = null;
     gsap.to(inner, { scale: 0, duration: 0.3, overwrite: true });
   });

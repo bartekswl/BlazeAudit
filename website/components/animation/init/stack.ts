@@ -55,39 +55,17 @@ export default function init() {
   $$('[data-step-connect]', stack).forEach(connect);
   if (finePointer()) inners.forEach(tilt);
 
-  gsap.matchMedia().add('(min-width: 768px)', () => {
-    const last = cards[cards.length - 1];
-    cards.forEach((card, i) => {
-      const inner = inners[i];
-      const shade = $('[data-stack-shade]', card);
-      if (i > 0) {
-        gsap.fromTo(
-          inner,
-          { rotation: 2.5, yPercent: 8 },
-          {
-            rotation: 0,
-            yPercent: 0,
-            ease: 'none',
-            scrollTrigger: { trigger: card, start: 'top bottom', end: 'top top', scrub: true },
-          },
-        );
-      }
-      if (i === cards.length - 1) return;
-      ScrollTrigger.create({
-        trigger: card,
-        start: 'top top',
-        endTrigger: last,
-        end: 'top top',
-        pin: true,
-        pinSpacing: false,
-      });
-      const remaining = cards.length - 1 - i;
-      gsap
-        .timeline({
-          scrollTrigger: { trigger: cards[i + 1], start: 'top bottom', endTrigger: last, end: 'top top', scrub: true },
-        })
-        .to(inner, { scale: 1 - remaining * 0.05, transformOrigin: '50% 0%', ease: 'none' }, 0)
-        .to(shade, { opacity: 0.25 + remaining * 0.2, ease: 'none' }, 0);
-    });
+  cards.forEach((card, i) => {
+    const inner = inners[i];
+    gsap.fromTo(
+      inner,
+      { rotation: 2.5, yPercent: 10 },
+      {
+        rotation: 0,
+        yPercent: 0,
+        ease: 'none',
+        scrollTrigger: { trigger: card, start: 'top 92%', end: 'top 58%', scrub: true },
+      },
+    );
   });
 }

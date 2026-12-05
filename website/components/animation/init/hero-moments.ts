@@ -28,7 +28,7 @@ export default function init() {
 
   const pulse = () => {
     const box = frame.getBoundingClientRect();
-    document.dispatchEvent(new CustomEvent('kairo:pulse', { detail: { x: box.left, y: box.top + box.height * 0.42 } }));
+    document.dispatchEvent(new CustomEvent('site:pulse', { detail: { x: box.left, y: box.top + box.height * 0.42 } }));
   };
 
   const hold = () => {
@@ -80,6 +80,13 @@ export default function init() {
 
     swapText(current);
     if (flow) {
+      const hasStat = current.dataset.suffix !== undefined || current.dataset.prefix !== undefined;
+      if (!hasStat) {
+        gsap.to(flow, { autoAlpha: 0, duration: 0.25, ease: 'power2.out' });
+        hold();
+        return;
+      }
+      gsap.to(flow, { autoAlpha: 1, duration: 0.25, ease: 'power2.out' });
       const value = Number(current.dataset.value);
       const affix = { prefix: current.dataset.prefix ?? '', suffix: current.dataset.suffix ?? '' };
       if (affix.suffix === flow.numberSuffix && affix.prefix === flow.numberPrefix) {
@@ -106,7 +113,22 @@ export default function init() {
     [timer, tick, drift].forEach((t) => (value ? t?.pause() : t?.resume()));
   };
 
-  root.addEventListener('mouseenter', () => setPaused(true));
+  let shake: gsap.core.Timeline | null = null;
+  root.addEventListener('mouseenter', () => {
+    setPaused(true);
+    if (!finePointer()) return;
+    shake?.kill();
+    gsap.set(frame, { x: 0, scale: 1, rotation: 0, transformOrigin: '50% 50%' });
+    shake = gsap
+      .timeline()
+      .to(frame, { scale: 1.045, duration: 0.26, ease: 'back.out(2.4)' }, 0)
+      .to(frame, { x: -6, duration: 0.045, ease: 'power4.out' }, 0)
+      .to(frame, { x: 6, duration: 0.05, ease: 'power2.inOut' })
+      .to(frame, { x: -4, duration: 0.045, ease: 'power2.inOut' })
+      .to(frame, { x: 3, duration: 0.04, ease: 'power2.inOut' })
+      .to(frame, { x: 0, duration: 0.05, ease: 'power2.out' })
+      .to(frame, { scale: 1, duration: 0.4, ease: 'power3.out' }, '>-0.02');
+  });
   root.addEventListener('mouseleave', () => setPaused(false));
   ScrollTrigger.create({
     trigger: hero,
@@ -115,23 +137,6 @@ export default function init() {
     onLeave: () => setPaused(true),
     onEnterBack: () => setPaused(false),
   });
-
-  if (finePointer()) {
-    const layers = $$('[data-depth]', root).map((layer) => ({
-      depth: Number(layer.dataset.depth) || 1,
-      x: gsap.quickTo(layer, 'x', { duration: 1.2, ease: 'power3.out' }),
-      y: gsap.quickTo(layer, 'y', { duration: 1.2, ease: 'power3.out' }),
-    }));
-    hero.addEventListener('pointermove', (event) => {
-      const nx = event.clientX / window.innerWidth - 0.5;
-      const ny = event.clientY / window.innerHeight - 0.5;
-      layers.forEach((layer) => {
-        layer.x(nx * -22 * layer.depth);
-        layer.y(ny * -16 * layer.depth);
-      });
-    });
-    hero.addEventListener('pointerleave', () => layers.forEach((layer) => (layer.x(0), layer.y(0))));
-  }
 
   onIntro(() => {
     hold();
