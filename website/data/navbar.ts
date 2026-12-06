@@ -16,4 +16,6 @@ export const routeLabels: Record<string, string> = {
   '/pricing': 'Pricing',
   '/journal': 'Blog',
   '/about': 'About',
+  '/login': 'Login',
+  '/signup': 'Sign up',
 };

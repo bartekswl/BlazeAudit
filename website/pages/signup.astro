@@ -1,0 +1,34 @@
+---
+import Layout from '@/layouts/layout.astro';
+import { pageTitle } from '@/utils/generate-meta-data';
+
+const field =
+  'h-13 w-full rounded-none border-0 border-b border-line-strong bg-transparent px-0 text-bone placeholder:text-dim transition-colors duration-300 focus:border-bone focus:outline-none';
+---
+
+<Layout title={pageTitle('Sign up')} description="Create a BlazeAudit account.">
+  <section class="shell flex min-h-[100dvh] items-center py-32">
+    <div class="w-full max-w-md">
+      <p class="font-mono text-label text-dim uppercase">Account</p>
+      <h1 class="mt-4 font-display text-title font-bold text-bone">Sign up</h1>
+      <form class="mt-12 flex flex-col gap-8" action="/signup">
+        <label class="block text-sm text-bone">
+          Name
+          <input class={`${field} mt-3`} type="text" name="name" autocomplete="name" required />
+        </label>
+        <label class="block text-sm text-bone">
+          Email
+          <input class={`${field} mt-3`} type="email" name="email" autocomplete="email" required />
+        </label>
+        <label class="block text-sm text-bone">
+          Password
+          <input class={`${field} mt-3`} type="password" name="password" autocomplete="new-password" required />
+        </label>
+        <button type="submit" class="btn h-11 self-start bg-signal px-6 text-ink">
+          <span class="btn-fill bg-bone" aria-hidden="true"></span>
+          Create account
+        </button>
+      </form>
+    </div>
+  </section>
+</Layout>

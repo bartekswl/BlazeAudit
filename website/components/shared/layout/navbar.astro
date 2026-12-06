@@ -11,16 +11,8 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
 ---
 
 <header class="pointer-events-none fixed inset-x-0 top-0 z-[70]" data-nav>
-  <div class="shell flex h-20 items-center justify-between gap-6">
-    <a
-      href="/"
-      class="pointer-events-auto text-bone"
-      aria-label={`${site.name} home`}
-      data-nav-item
-      data-label="Home">
-      <Logo />
-    </a>
-    <nav aria-label="Primary" class="pointer-events-auto hidden lg:block" data-nav-item>
+  <div class="pointer-events-none absolute inset-x-0 top-0 hidden h-20 items-center justify-center lg:flex">
+    <nav aria-label="Primary" class="pointer-events-auto" data-nav-item>
       <ul
         class="relative flex items-center rounded-full border border-line bg-ink-2/70 p-1 backdrop-blur-xl"
         data-nav-pill>
@@ -49,7 +41,18 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
           data-nav-progress></li>
       </ul>
     </nav>
-    <div class="pointer-events-auto flex items-center gap-2" data-nav-item>
+  </div>
+  <div class="shell relative flex h-20 items-center">
+    <a
+      href="/"
+      class="pointer-events-auto relative z-10 text-bone"
+      aria-label={`${site.name} home`}
+      data-nav-item
+      data-label="Home">
+      <Logo />
+    </a>
+  </div>
+  <div class="pointer-events-auto absolute top-0 right-5 z-10 flex h-20 items-center gap-2" data-nav-item>
       <Button
         label={site.cta.secondary.label}
         href={site.cta.secondary.href}
@@ -57,7 +60,21 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
         icon={false}
         class="hidden h-11 xl:inline-flex"
       />
-      <Button label="Download" href={site.cta.primary.href} class="h-11 max-xs:px-4" />
+      <Button label="Download" href="/download" class="h-11 max-xs:px-4" />
+      <Button
+        label="Login"
+        href="/login"
+        variant="bone"
+        icon={false}
+        class="btn-curves ml-8 h-8 w-[4.75rem] px-2 text-[0.9375rem] sm:ml-10"
+      />
+      <Button
+        label="Sign up"
+        href="/signup"
+        variant="bone"
+        icon={false}
+        class="btn-curves h-8 w-[4.75rem] px-2 text-[0.9375rem]"
+      />
       <button
         type="button"
         class="grid size-11 place-items-center rounded-full border border-line bg-ink-2/70 backdrop-blur-xl lg:hidden"
@@ -74,6 +91,5 @@ const isCurrent = (href: string) => path === href || path.startsWith(`${href}/`)
             data-menu-line></span>
         </span>
       </button>
-    </div>
   </div>
 </header>

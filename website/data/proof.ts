@@ -1,12 +1,10 @@
 import type { Testimonial } from '@/interface';
 
 export const testimonials: Testimonial[] = [
-  { title: 'Welcome', image: '/images/carousel-welcome-wide.png' },
-  { title: 'Dark', image: '/images/carousel-dark-wide.png' },
-  { title: 'Printed report', image: '/images/carousel-report-wide.png' },
-  { title: 'Pull station', image: '/images/carousel-pull-wide.png' },
-  { title: 'Extinguisher', image: '/images/carousel-valve-wide.png' },
-  { title: 'On the desk', image: '/images/carousel-desk-wide.png' },
-  { title: 'On the phone', image: '/images/carousel-phone-wide.png' },
-  { title: 'Light', image: '/images/carousel-light-wide.png' },
+  { title: 'Welcome page', image: '/images/carousel-welcome-clear.png' },
+  { title: 'Dark theme', image: '/images/carousel-dark-full.png' },
+  { title: 'Annual fire alarm report', image: '/images/carousel-report-top.png' },
+  { title: 'Mobile app', image: '/images/carousel-phone-hallway.png' },
+  { title: 'CFAA compliant', image: '/images/carousel-desk-clear.png' },
+  { title: 'Light theme', image: '/images/carousel-light-dim.png' },
 ];

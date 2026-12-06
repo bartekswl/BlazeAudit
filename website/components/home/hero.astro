@@ -5,7 +5,6 @@ import Button from '@/components/shared/ui/button.astro';
 import NumberFlow from '@/components/shared/ui/number-flow.astro';
 import { moments } from '@/data/hero';
 import { hero } from '@/data/home';
-import { site } from '@/data/site';
 import { resolveImage } from '@/utils/image';
 
 const [first] = moments;
@@ -39,7 +38,7 @@ const screenMatrix =
         {hero.intro}
       </p>
       <div class="flex flex-wrap items-center gap-3" data-intro>
-        <Button label="Download" href={site.cta.primary.href} class="h-13 px-7" />
+        <Button label="Download" href="/download" class="h-13 px-7" />
       </div>
     </div>
 
